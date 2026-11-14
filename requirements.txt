@@ -1,0 +1,8 @@
+streamlit
+pandas
+numpy
+requests
+plotly
+SQLAlchemy
+sentence-transformers
+faiss-cpu

@@ -1,0 +1,139 @@
+Revenue:
+Revenue represents the monetary value generated from orders.
+In this project, Completed Revenue refers only to revenue from orders
+where the status is "Completed".
+
+Order Status:
+Orders can have three statuses in this project:
+Completed, Cancelled, and Refunded.
+
+Completed:
+An order where the status is "Completed".
+Completed orders are included when calculating Completed Revenue and AOV.
+
+Cancelled:
+An order where the status is "Cancelled".
+Cancelled orders are included when calculating Cancellation Rate.
+
+Refunded:
+An order where the status is "Refunded".
+Refunded orders are included when calculating Refund Rate.
+
+Time Period:
+Business metrics can be analyzed over different time periods such as
+year, quarter, month, or custom date ranges.
+
+Year:
+A calendar year from January 1 through December 31.
+The available order data in this project covers 2024 and 2025.
+
+Quarter:
+A three-month period within a year.
+Q1 = January to March.
+Q2 = April to June.
+Q3 = July to September.
+Q4 = October to December.
+
+Month:
+A calendar month used to analyze business metrics such as revenue,
+orders, AOV, cancellation rate, and refund rate.
+
+Dimension:
+A dimension is a category used to break down and compare business metrics.
+Examples in this project include city, product category, and customer segment.
+
+City:
+The city associated with a customer.
+Business metrics can be analyzed by city to compare geographical performance.
+
+Product Category:
+The category associated with a product.
+Business metrics can be analyzed by category to compare product performance.
+
+Customer Segment:
+The segment associated with a customer.
+Customer behavior and business metrics can be analyzed by customer segment.
+
+Ranking:
+Ranking compares entities based on a selected business metric.
+Examples include ranking cities by revenue or categories by completed orders.
+
+Top-N:
+Top-N analysis identifies the highest-performing N entities according to
+a selected metric, such as top 5 cities by revenue.
+
+Growth:
+Growth measures how a business metric changes between two time periods.
+It can be expressed as an absolute change or a percentage change.
+
+Absolute Change:
+The difference between a metric in a later period and an earlier period.
+
+Percentage Change:
+The relative change between two periods, usually expressed as a percentage.
+
+Business Performance:
+Business performance can be evaluated by examining multiple metrics together,
+including Completed Revenue, Total Orders, Completed Orders, Cancellation Rate,
+Refund Rate, and Average Order Value.
+
+Performance Comparison:
+Comparing the same business metric across different periods, cities,
+product categories, or customer segments can help identify stronger
+and weaker areas of performance.
+
+Data Availability:
+This project contains order data from January 1, 2024 through December 31, 2025.
+Questions requiring data outside this period cannot be answered from the database.
+
+Analytical Limitation:
+The assistant should not invent business metrics or conclusions when the
+required data is not available in the database.
+
+Business Interpretation:
+A metric should be interpreted in context. For example, higher revenue
+does not automatically mean better performance if cancellation or refund
+rates are also high.
+
+KPI:
+A Key Performance Indicator (KPI) is a measurable value used to evaluate
+business performance against a specific objective.
+
+Trend:
+A trend shows how a business metric changes over time.
+Trends can help identify increases, decreases, or relatively stable periods.
+
+Year-over-Year (YoY):
+Year-over-Year compares a metric for a period with the same period in
+the previous year. It is commonly used to measure annual growth or decline.
+
+Month-over-Month (MoM):
+Month-over-Month compares a metric in one month with the previous month.
+It is commonly used to measure short-term changes in business performance.
+
+Segmentation:
+Segmentation divides customers or other business entities into groups
+based on shared characteristics.
+Examples include customer segment, city, or product category.
+
+RFM Analysis:
+RFM analysis evaluates customers using three dimensions:
+Recency, Frequency, and Monetary Value.
+Recency measures how recently a customer purchased, Frequency measures
+how often they purchased, and Monetary Value measures how much they spent.
+
+Cohort Analysis:
+Cohort analysis groups customers or entities based on a shared starting
+characteristic or time period, such as the month of a customer's first order.
+It can be used to analyze behavior over subsequent time periods.
+
+Anomaly:
+An anomaly is an unusual value or pattern that differs significantly
+from the expected or normal behavior of a metric.
+Anomalies can help identify unusual business activity that requires further analysis.
+
+Business Insight:
+A business insight is a meaningful observation derived from analyzing
+business data.
+An insight should be supported by available data and should not be invented
+when the required evidence is unavailable.

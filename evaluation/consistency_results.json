@@ -1,0 +1,92 @@
+[
+  {
+    "question": "What was the completed revenue in 2025?",
+    "outputs": [
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END) AS completed_revenue\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(662205767,)]\n\nBusiness Answer:\n• Completed Revenue: ₹662,205,767",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END) AS completed_revenue\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(662205767,)]\n\nBusiness Answer:\n• Completed Revenue: ₹662,205,767",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END) AS completed_revenue\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(662205767,)]\n\nBusiness Answer:\n• Completed Revenue: ₹662,205,767"
+    ],
+    "identical": true
+  },
+  {
+    "question": "What was the AOV in 2025?",
+    "outputs": [
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        1.0 * SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END)\n        / COUNT(CASE WHEN o.status = 'Completed' THEN 1 END),\n        2\n    ) AS average_order_value\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(78007.51,)]\n\nBusiness Answer:\n• Average Order Value: ₹78,007.51",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        1.0 * SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END)\n        / COUNT(CASE WHEN o.status = 'Completed' THEN 1 END),\n        2\n    ) AS average_order_value\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(78007.51,)]\n\nBusiness Answer:\n• Average Order Value: ₹78,007.51",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        1.0 * SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END)\n        / COUNT(CASE WHEN o.status = 'Completed' THEN 1 END),\n        2\n    ) AS average_order_value\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(78007.51,)]\n\nBusiness Answer:\n• Average Order Value: ₹78,007.51"
+    ],
+    "identical": true
+  },
+  {
+    "question": "What was the cancellation rate in 2025?",
+    "outputs": [
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        100.0 * COUNT(CASE WHEN o.status = 'Cancelled' THEN 1 END)\n        / COUNT(o.order_id),\n        2\n    ) AS cancellation_rate\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(10.27,)]\n\nBusiness Answer:\n• Cancellation Rate: 10.27%",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        100.0 * COUNT(CASE WHEN o.status = 'Cancelled' THEN 1 END)\n        / COUNT(o.order_id),\n        2\n    ) AS cancellation_rate\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(10.27,)]\n\nBusiness Answer:\n• Cancellation Rate: 10.27%",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        100.0 * COUNT(CASE WHEN o.status = 'Cancelled' THEN 1 END)\n        / COUNT(o.order_id),\n        2\n    ) AS cancellation_rate\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(10.27,)]\n\nBusiness Answer:\n• Cancellation Rate: 10.27%"
+    ],
+    "identical": true
+  },
+  {
+    "question": "What was the revenue for Delhi in 2025?",
+    "outputs": [
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END) AS completed_revenue\nFROM orders o\nJOIN customers c\n    ON o.customer_id = c.customer_id\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01' AND LOWER(c.city) = 'delhi'\n\nResult:\n[(120528923,)]\n\nBusiness Answer:\n• Completed Revenue: ₹120,528,923",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END) AS completed_revenue\nFROM orders o\nJOIN customers c\n    ON o.customer_id = c.customer_id\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01' AND LOWER(c.city) = 'delhi'\n\nResult:\n[(120528923,)]\n\nBusiness Answer:\n• Completed Revenue: ₹120,528,923",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END) AS completed_revenue\nFROM orders o\nJOIN customers c\n    ON o.customer_id = c.customer_id\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01' AND LOWER(c.city) = 'delhi'\n\nResult:\n[(120528923,)]\n\nBusiness Answer:\n• Completed Revenue: ₹120,528,923"
+    ],
+    "identical": true
+  },
+  {
+    "question": "What was the AOV for Electronics in March 2025?",
+    "outputs": [
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        1.0 * SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END)\n        / COUNT(CASE WHEN o.status = 'Completed' THEN 1 END),\n        2\n    ) AS average_order_value\nFROM orders o\nJOIN products p\n    ON o.product_id = p.product_id\nWHERE o.order_date >= '2025-03-01' AND o.order_date < '2025-04-01' AND LOWER(p.category) = 'electronics'\n\nResult:\n[(63333.54,)]\n\nBusiness Answer:\n• Average Order Value: ₹63,333.54",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        1.0 * SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END)\n        / COUNT(CASE WHEN o.status = 'Completed' THEN 1 END),\n        2\n    ) AS average_order_value\nFROM orders o\nJOIN products p\n    ON o.product_id = p.product_id\nWHERE o.order_date >= '2025-03-01' AND o.order_date < '2025-04-01' AND LOWER(p.category) = 'electronics'\n\nResult:\n[(63333.54,)]\n\nBusiness Answer:\n• Average Order Value: ₹63,333.54",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        1.0 * SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END)\n        / COUNT(CASE WHEN o.status = 'Completed' THEN 1 END),\n        2\n    ) AS average_order_value\nFROM orders o\nJOIN products p\n    ON o.product_id = p.product_id\nWHERE o.order_date >= '2025-03-01' AND o.order_date < '2025-04-01' AND LOWER(p.category) = 'electronics'\n\nResult:\n[(63333.54,)]\n\nBusiness Answer:\n• Average Order Value: ₹63,333.54"
+    ],
+    "identical": true
+  },
+  {
+    "question": "How many orders were there in 2025?",
+    "outputs": [
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    COUNT(o.order_id) AS total_orders\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(9963,)]\n\nBusiness Answer:\n• Total Orders: 9,963",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    COUNT(o.order_id) AS total_orders\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(9963,)]\n\nBusiness Answer:\n• Total Orders: 9,963",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    COUNT(o.order_id) AS total_orders\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(9963,)]\n\nBusiness Answer:\n• Total Orders: 9,963"
+    ],
+    "identical": true
+  },
+  {
+    "question": "What was the business performance in March 2025?",
+    "outputs": [
+      "Ask your question: Route: SQL + RAG\n\nRunning SQL analysis...\n\nPerformance Metrics:\nCompleted Revenue: 55608187\nTotal Orders: 833\nCancellation Rate: 11.04 %\nRefund Rate: 3.96 %\nAverage Order Value: 78542.64\n\nFinal Business Answer:\nBusiness Performance:\n• Completed Revenue: 55,608,187\n• Total Orders: 833\n• Cancellation Rate: 11.04%\n• Refund Rate: 3.96%\n• Average Order Value: 78,542.64\n\nThese five metrics are used to evaluate business performance.",
+      "Ask your question: Route: SQL + RAG\n\nRunning SQL analysis...\n\nPerformance Metrics:\nCompleted Revenue: 55608187\nTotal Orders: 833\nCancellation Rate: 11.04 %\nRefund Rate: 3.96 %\nAverage Order Value: 78542.64\n\nFinal Business Answer:\nBusiness Performance:\n• Completed Revenue: 55,608,187\n• Total Orders: 833\n• Cancellation Rate: 11.04%\n• Refund Rate: 3.96%\n• Average Order Value: 78,542.64\n\nThese five metrics are used to evaluate business performance.",
+      "Ask your question: Route: SQL + RAG\n\nRunning SQL analysis...\n\nPerformance Metrics:\nCompleted Revenue: 55608187\nTotal Orders: 833\nCancellation Rate: 11.04 %\nRefund Rate: 3.96 %\nAverage Order Value: 78542.64\n\nFinal Business Answer:\nBusiness Performance:\n• Completed Revenue: 55,608,187\n• Total Orders: 833\n• Cancellation Rate: 11.04%\n• Refund Rate: 3.96%\n• Average Order Value: 78,542.64\n\nThese five metrics are used to evaluate business performance."
+    ],
+    "identical": true
+  },
+  {
+    "question": "What was the revenue for Sports in March 2025?",
+    "outputs": [
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END) AS completed_revenue\nFROM orders o\nJOIN products p\n    ON o.product_id = p.product_id\nWHERE o.order_date >= '2025-03-01' AND o.order_date < '2025-04-01' AND LOWER(p.category) = 'sports'\n\nResult:\n[(8756123,)]\n\nBusiness Answer:\n• Completed Revenue: ₹8,756,123",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END) AS completed_revenue\nFROM orders o\nJOIN products p\n    ON o.product_id = p.product_id\nWHERE o.order_date >= '2025-03-01' AND o.order_date < '2025-04-01' AND LOWER(p.category) = 'sports'\n\nResult:\n[(8756123,)]\n\nBusiness Answer:\n• Completed Revenue: ₹8,756,123",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END) AS completed_revenue\nFROM orders o\nJOIN products p\n    ON o.product_id = p.product_id\nWHERE o.order_date >= '2025-03-01' AND o.order_date < '2025-04-01' AND LOWER(p.category) = 'sports'\n\nResult:\n[(8756123,)]\n\nBusiness Answer:\n• Completed Revenue: ₹8,756,123"
+    ],
+    "identical": true
+  },
+  {
+    "question": "What was the AOV for Mumbai in 2025?",
+    "outputs": [
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        1.0 * SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END)\n        / COUNT(CASE WHEN o.status = 'Completed' THEN 1 END),\n        2\n    ) AS average_order_value\nFROM orders o\nJOIN customers c\n    ON o.customer_id = c.customer_id\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01' AND LOWER(c.city) = 'mumbai'\n\nResult:\n[(76039.22,)]\n\nBusiness Answer:\n• Average Order Value: ₹76,039.22",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        1.0 * SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END)\n        / COUNT(CASE WHEN o.status = 'Completed' THEN 1 END),\n        2\n    ) AS average_order_value\nFROM orders o\nJOIN customers c\n    ON o.customer_id = c.customer_id\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01' AND LOWER(c.city) = 'mumbai'\n\nResult:\n[(76039.22,)]\n\nBusiness Answer:\n• Average Order Value: ₹76,039.22",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        1.0 * SUM(CASE WHEN o.status = 'Completed' THEN o.revenue ELSE 0 END)\n        / COUNT(CASE WHEN o.status = 'Completed' THEN 1 END),\n        2\n    ) AS average_order_value\nFROM orders o\nJOIN customers c\n    ON o.customer_id = c.customer_id\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01' AND LOWER(c.city) = 'mumbai'\n\nResult:\n[(76039.22,)]\n\nBusiness Answer:\n• Average Order Value: ₹76,039.22"
+    ],
+    "identical": true
+  },
+  {
+    "question": "What was the refund rate in 2025?",
+    "outputs": [
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        100.0 * COUNT(\n            CASE WHEN o.status = 'Refunded' THEN 1 END\n        ) / COUNT(o.order_id),\n        2\n    ) AS refund_rate\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(4.53,)]\n\nBusiness Answer:\n• Refund Rate: 4.53%",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        100.0 * COUNT(\n            CASE WHEN o.status = 'Refunded' THEN 1 END\n        ) / COUNT(o.order_id),\n        2\n    ) AS refund_rate\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(4.53,)]\n\nBusiness Answer:\n• Refund Rate: 4.53%",
+      "Ask your question: Route: SQL\n\nGenerated SQL:\nSELECT\n    ROUND(\n        100.0 * COUNT(\n            CASE WHEN o.status = 'Refunded' THEN 1 END\n        ) / COUNT(o.order_id),\n        2\n    ) AS refund_rate\nFROM orders o\nWHERE o.order_date >= '2025-01-01' AND o.order_date < '2026-01-01'\n\nResult:\n[(4.53,)]\n\nBusiness Answer:\n• Refund Rate: 4.53%"
+    ],
+    "identical": true
+  }
+]

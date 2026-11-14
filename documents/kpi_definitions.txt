@@ -1,0 +1,21 @@
+Completed Revenue:
+Revenue generated from orders where status is "Completed".
+
+Total Orders:
+The total number of orders.
+
+Completed Orders:
+Number of orders where status is "Completed".
+
+Cancellation Rate:
+Percentage of orders where status is "Cancelled".
+
+Refund Rate:
+Percentage of orders where status is "Refunded".
+
+Average Order Value (AOV):
+Completed Revenue divided by the number of Completed Orders.
+
+Performance:
+For this project, business performance can be evaluated using revenue,
+orders, cancellation rate, refund rate, and average order value.
