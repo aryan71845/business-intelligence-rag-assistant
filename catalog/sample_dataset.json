@@ -1,0 +1,231 @@
+
+{
+  "catalog_version": 1,
+  "dataset_id": "sample_business_dataset",
+  "dataset_name": "Sample Business Dataset",
+  "database": {
+    "type": "sqlite",
+    "file": "business.db"
+  },
+  "tables": {
+    "customers": {
+      "description": "Customer information",
+      "alias": "c",
+      "primary_key": "customer_id",
+      "columns": {
+        "customer_id": "integer",
+        "customer_name": "string",
+        "city": "string",
+        "segment": "string"
+      }
+    },
+    "products": {
+      "description": "Product information",
+      "alias": "p",
+      "primary_key": "product_id",
+      "columns": {
+        "product_id": "integer",
+        "product_name": "string",
+        "category": "string",
+        "price": "number"
+      }
+    },
+    "orders": {
+      "description": "Order transactions",
+      "alias": "o",
+      "primary_key": "order_id",
+      "columns": {
+        "order_id": "integer",
+        "customer_id": "integer",
+        "product_id": "integer",
+        "order_date": "date",
+        "quantity": "integer",
+        "status": "string",
+        "revenue": "number"
+      }
+    }
+  },
+  "joins": [
+    {
+      "name": "orders_customers",
+      "left_table": "orders",
+      "left_column": "customer_id",
+      "right_table": "customers",
+      "right_column": "customer_id",
+      "type": "inner"
+    },
+    {
+      "name": "orders_products",
+      "left_table": "orders",
+      "left_column": "product_id",
+      "right_table": "products",
+      "right_column": "product_id",
+      "type": "inner"
+    }
+  ],
+  "metrics": {
+    "total_orders": {
+      "description": "Count of all distinct orders",
+      "aggregation": "count_distinct",
+      "table": "orders",
+      "column": "order_id"
+    },
+    "completed_orders": {
+      "description": "Count of completed orders",
+      "aggregation": "count_distinct",
+      "table": "orders",
+      "column": "order_id",
+      "condition": {
+        "column": "status",
+        "operator": "eq",
+        "value": "Completed"
+      }
+    },
+    "cancelled_orders": {
+      "description": "Count of cancelled orders",
+      "aggregation": "count_distinct",
+      "table": "orders",
+      "column": "order_id",
+      "condition": {
+        "column": "status",
+        "operator": "eq",
+        "value": "Cancelled"
+      }
+    },
+    "refunded_orders": {
+      "description": "Count of refunded orders",
+      "aggregation": "count_distinct",
+      "table": "orders",
+      "column": "order_id",
+      "condition": {
+        "column": "status",
+        "operator": "eq",
+        "value": "Refunded"
+      }
+    },
+    "completed_revenue": {
+      "description": "Revenue from completed orders",
+      "aggregation": "sum",
+      "table": "orders",
+      "column": "revenue",
+      "condition": {
+        "column": "status",
+        "operator": "eq",
+        "value": "Completed"
+      }
+    },
+    "cancellation_rate": {
+      "description": "Cancelled orders divided by total orders, multiplied by 100",
+      "calculation": "ratio",
+      "numerator": "cancelled_orders",
+      "denominator": "total_orders",
+      "multiplier": 100,
+      "round": 2
+    },
+    "refund_rate": {
+      "description": "Refunded orders divided by total orders, multiplied by 100",
+      "calculation": "ratio",
+      "numerator": "refunded_orders",
+      "denominator": "total_orders",
+      "multiplier": 100,
+      "round": 2
+    },
+    "average_order_value": {
+      "description": "Completed revenue divided by completed orders",
+      "calculation": "ratio",
+      "numerator": "completed_revenue",
+      "denominator": "completed_orders",
+      "multiplier": 1,
+      "round": 2
+    },
+    "revenue_per_completed_order": {
+      "description": "Revenue per completed order",
+      "calculation": "ratio",
+      "numerator": "completed_revenue",
+      "denominator": "completed_orders",
+      "multiplier": 1,
+      "round": 2
+    }
+  },
+  "dimensions": {
+    "city": {
+      "table": "customers",
+      "column": "city",
+      "type": "string"
+    },
+    "category": {
+      "table": "products",
+      "column": "category",
+      "type": "string"
+    },
+    "segment": {
+      "table": "customers",
+      "column": "segment",
+      "type": "string"
+    },
+    "customer": {
+      "table": "customers",
+      "column": "customer_name",
+      "type": "string"
+    },
+    "year": {
+      "table": "orders",
+      "column": "order_date",
+      "transform": "year"
+    },
+    "month": {
+      "table": "orders",
+      "column": "order_date",
+      "transform": "year_month"
+    },
+    "quarter": {
+      "table": "orders",
+      "column": "order_date",
+      "transform": "quarter"
+    }
+  },
+  "filters": {
+    "city": {
+      "table": "customers",
+      "column": "city",
+      "type": "string",
+      "operators": ["eq"]
+    },
+    "category": {
+      "table": "products",
+      "column": "category",
+      "type": "string",
+      "operators": ["eq"]
+    },
+    "segment": {
+      "table": "customers",
+      "column": "segment",
+      "type": "string",
+      "operators": ["eq"]
+    },
+    "status": {
+      "table": "orders",
+      "column": "status",
+      "type": "string",
+      "operators": ["eq"],
+      "allowed_values": [
+        "Completed",
+        "Cancelled",
+        "Refunded"
+      ]
+    },
+    "customer_name": {
+      "table": "customers",
+      "column": "customer_name",
+      "type": "string",
+      "operators": ["eq"]
+    }
+  },
+  "default_settings": {
+    "max_limit": 500,
+    "default_limit": 500,
+    "default_date_column": "order_date",
+    "root_table": "orders",
+    "read_only": true
+  }
+}

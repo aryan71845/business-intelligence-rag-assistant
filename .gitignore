@@ -4,3 +4,13 @@ __pycache__/
 venv/
 .env
 .vscode/
+# Testing and coverage
+.coverage
+htmlcov/
+.pytest_cache/
+
+# Uploaded datasets
+data/uploaded_datasets/
+
+# Generated Python artifacts
+*.pyc

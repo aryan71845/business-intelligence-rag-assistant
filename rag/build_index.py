@@ -1,10 +1,11 @@
 from sentence_transformers import SentenceTransformer
 import faiss
 import numpy as np
+import json
 
 
 INDEX_FILE = "rag/faiss_index.bin"
-CHUNKS_FILE = "rag/chunks.npy"
+CHUNKS_FILE = "rag/chunks.json"
 
 DOCUMENT_FILES = [
     "documents/kpi_definitions.txt",
@@ -39,14 +40,17 @@ model = SentenceTransformer("all-MiniLM-L6-v2")
 
 # ---------------- CREATE EMBEDDINGS ----------------
 
-embeddings = model.encode(chunks)
+embeddings = model.encode(
+    chunks,
+    normalize_embeddings=True
+)
 
 print("Embedding shape:", embeddings.shape)
 
 
 # ---------------- CREATE FAISS INDEX ----------------
 
-index = faiss.IndexFlatL2(embeddings.shape[1])
+index = faiss.IndexFlatIP(embeddings.shape[1])
 
 index.add(
     np.array(embeddings).astype("float32")
@@ -57,10 +61,10 @@ index.add(
 
 faiss.write_index(index, INDEX_FILE)
 
-np.save(
-    CHUNKS_FILE,
-    np.array(chunks, dtype=object)
-)
+CHUNKS_FILE = "rag/chunks.json"
+
+with open(CHUNKS_FILE, "w", encoding="utf-8") as file:
+    json.dump(chunks, file, ensure_ascii=False, indent=2)
 
 
 print("FAISS index rebuilt successfully.")

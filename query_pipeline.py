@@ -1,9 +1,12 @@
 """In-process query orchestration with structured results for the UI/API."""
 
 from dataclasses import asdict, dataclass
+import json
 import re
 import sqlite3
 from typing import Any
+import os
+from ingestion.semantic_clarification import get_semantic_clarifications
 
 from sql.text_to_sql import (
     build_known_sql,
@@ -13,6 +16,14 @@ from sql.text_to_sql import (
     format_answer,
     generate_business_insight,
 )
+from sql.query_plan import (
+    build_query_plan_schema,
+    build_query_plan_prompt,
+    validate_query_plan,
+)
+from sql.plan_compiler import compile_query_plan
+from catalog.catalog_loader import load_catalog
+from llm_provider import generate
 
 
 @dataclass
@@ -25,6 +36,8 @@ class QueryResult:
     insight: str | None = None
     chart_spec: dict[str, Any] | None = None
     sql_method: str | None = None
+    plan: dict[str, Any] | None = None
+    clarification_requests: list[dict[str, Any]] | None = None
 
     def to_dict(self):
         return asdict(self)
@@ -56,50 +69,158 @@ MONTHS = (
 )
 
 
-def route_question(question: str) -> str:
-    """Route a question without launching a subprocess."""
+
+def route_question(question: str, catalog=None) -> str:
+    """Route questions using the active dataset's catalog."""
+
     if not isinstance(question, str) or not question.strip():
         raise ValueError("Enter a question.")
 
+    if catalog is None:
+        catalog = load_catalog()
+
     q = question.lower().strip()
-    definition = any(phrase in q for phrase in (
-        "what is", "what does", "meaning", "definition", "explain"
-    )) and any(term in q for term in DEFINITION_TERMS)
-    has_period = (
-        any(re.search(pattern, q) for pattern in (
-            r"\b20\d{2}\b",
-            r"\b(?:in|for|during)\s+(?:" + "|".join(MONTHS) + r")\b",
-            r"\b(?:last|this|previous)\s+(?:year|quarter|month)\b",
-            r"\bq[1-4]\b",
-        )) or any(month in q for month in MONTHS)
-        or any(term in q for term in ("monthly", "by month", "each month"))
+
+    has_definition_phrase = any(
+        phrase in q
+        for phrase in (
+            "what is",
+            "what does",
+            "meaning",
+            "definition",
+            "explain",
+        )
     )
-    is_customer_id = re.search(r"\bcustomer[_\s]?\d+\b", q)
-    has_dimension_filter = False
-    if definition:
-        has_dimension_filter = any(
-            re.search(rf"\b{re.escape(value.lower())}\b", q)
-            for dimension in ("city", "category", "segment")
-            for value in dimension_values(dimension)
-        ) or any(
-            phrase in q for phrase in (
-                "by city", "by category", "by segment",
-                "for each city", "for each category",
+
+    has_period = (
+        any(
+            re.search(pattern, q)
+            for pattern in (
+                r"\b20\d{2}\b",
+                r"\b(?:in|for|during)\s+(?:"
+                + "|".join(MONTHS)
+                + r")\b",
+                r"\b(?:last|this|previous)\s+(?:year|quarter|month)\b",
+                r"\bq[1-4]\b",
             )
         )
+        or any(month in q for month in MONTHS)
+        or any(
+            term in q
+            for term in ("monthly", "by month", "each month")
+        )
+    )
 
-    if definition and not has_period and not is_customer_id and not has_dimension_filter:
+    catalog_terms = set()
+
+    for table_name, table in catalog["tables"].items():
+        catalog_terms.add(table_name.replace("_", " "))
+
+        for column_name in table["columns"]:
+            catalog_terms.add(column_name.replace("_", " "))
+
+    for section in ("metrics", "dimensions", "filters"):
+        catalog_terms.update(
+            name.replace("_", " ")
+            for name in catalog.get(section, {})
+        )
+
+    has_catalog_term = any(
+        term in q
+        for term in catalog_terms
+        if len(term) >= 3
+    )
+
+    dimension_names = {
+        name.replace("_", " ")
+        for name in catalog.get("dimensions", {})
+    }
+
+    has_dimension_filter = any(
+        re.search(
+            rf"\b(?:by|per|across|grouped by|for each)\s+"
+            rf"{re.escape(name)}\b",
+            q,
+        )
+        for name in dimension_names
+    )
+
+    has_aggregation_intent = any(
+        re.search(
+            rf"\b{re.escape(term)}\b",
+            q
+        )
+        for term in (
+            "total",
+            "sum",
+            "count",
+            "average",
+            "avg",
+            "calculate",
+            "how many",
+            "highest",
+            "lowest",
+            "top",
+            "compare",
+        )
+        if not (
+            term in ("average", "avg")
+            and "average order value" in q
+        )
+    )
+
+    if (
+        has_definition_phrase
+        and (has_catalog_term or any(
+            term in q for term in DEFINITION_TERMS
+        ))
+        and not has_period
+        and not has_dimension_filter
+        and not has_aggregation_intent
+    ):
         return "RAG"
-    if any(term in q for term in RAG_KEYWORDS) and any(term in q for term in SQL_KEYWORDS):
+
+    if any(term in q for term in RAG_KEYWORDS) and any(
+        term in q for term in SQL_KEYWORDS
+    ):
         return "SQL + RAG"
-    if "rfm" in q or any(term in q for term in SQL_KEYWORDS):
+
+    if has_catalog_term:
         return "SQL"
+
+    if "rfm" in q or any(
+        term in q for term in SQL_KEYWORDS
+    ):
+        return "SQL"
+
     return "FALLBACK"
 
 
-def analyze_question(question: str, provider: str | None = None) -> QueryResult:
+
+def analyze_question(
+    question: str,
+    provider: str | None = None,
+    catalog_path=None,
+    catalog=None,
+) -> QueryResult:
     """Run the selected route and return values rather than console text/files."""
-    route = route_question(question)
+
+    custom_catalog = catalog is not None
+
+    if catalog is None:
+        catalog = load_catalog(catalog_path)
+    if re.search(
+        r"\bignore\b.*\binstructions?\b"
+        r"|\b(?:drop|delete|update|insert|alter|truncate)\s+(?:table|database|into|from)\b",
+        question,
+        flags=re.IGNORECASE,
+    ):
+        return QueryResult(
+            route="FALLBACK",
+            answer="I can only answer business-analysis questions. Database modification and instruction-manipulation requests are not supported.",
+        )
+
+    route = route_question(question, catalog=catalog)
 
     if route == "FALLBACK":
         return QueryResult(
@@ -113,38 +234,161 @@ def analyze_question(question: str, provider: str | None = None) -> QueryResult:
 
         return QueryResult(route=route, answer=ask_rag(question, provider=provider))
 
-    requested_years = sorted({int(year) for year in re.findall(r"\b20\d{2}\b", question)})
-    first_year, last_year = data_year_bounds()
+    requested_years = sorted({
+        int(year)
+        for year in re.findall(r"\b20\d{2}\b", question)
+    })
+
+    if custom_catalog or catalog.get("dataset_id") == "hr_analytics":
+        first_year, last_year = None, None
+    else:
+        first_year, last_year = data_year_bounds()
+    is_year_comparison = any(
+        term in question.lower()
+        for term in ("compare", "comparison", "compared", "versus", " vs ")
+    )
+
+    if is_year_comparison and len(requested_years) > 2:
+        return QueryResult(
+            route=route,
+            answer="Comparisons involving more than two years are not currently supported. Please compare two years at a time."
+        )
     if first_year is not None and any(year < first_year or year > last_year for year in requested_years):
         return QueryResult(
             route=route,
             answer=f"No data is available for the requested year. Available data covers {first_year} through {last_year}.",
         )
+    if (
+        not custom_catalog
+        and catalog.get("dataset_id") != "hr_analytics"
+    ):
+        city_match = re.search(
+            r"\bcity\s+(?:named|called)\s+([a-z][a-z'-]*(?:\s+[a-z][a-z'-]*){0,2}?)(?=\s+(?:in|for|during|with|by)\b|[?.!,]|$)",
+            question,
+            flags=re.IGNORECASE,
+        )
 
-    sql = build_known_sql(question)
+        if city_match:
+            requested_city = city_match.group(1).strip().lower()
+            available_cities = dimension_values("city")
+
+            if requested_city not in available_cities:
+                return QueryResult(
+                    route=route,
+                    answer=(
+                        f"'{requested_city.title()}' is not an available city. "
+                        f"Available cities: {', '.join(city.title() for city in available_cities)}."
+                    ),
+                )
+
+        category_match = re.search(
+            r"\bcategory\s+(?:named|called)\s+([a-z][a-z'-]*(?:\s+[a-z][a-z'-]*){0,2}?)(?=\s+(?:in|for|during|with|by)\b|[?.!,]|$)",
+            question,
+            flags=re.IGNORECASE,
+        )
+
+        if category_match:
+            requested_category = category_match.group(1).strip().lower()
+            available_categories = dimension_values("category")
+
+            if requested_category not in available_categories:
+                return QueryResult(
+                    route=route,
+                    answer=(
+                        f"'{requested_category.title()}' is not an available category. "
+                        f"Available categories: {', '.join(category.title() for category in available_categories)}."
+                    ),
+                )
+    is_hr = catalog.get("dataset_id") == "hr_analytics"
+
+    sql = None
+    params = ()
     sql_method = "rules"
-    if sql:
-        from sql.llm_text_to_sql import validate_question_filters
 
-        try:
-            validate_question_filters(question, sql)
-        except ValueError:
-            sql = None
+    if not is_hr and not custom_catalog:
+        known_sql_result = build_known_sql(question, return_params=True)
+
+        if isinstance(known_sql_result, tuple):
+            sql, params = known_sql_result
+        else:
+            sql, params = known_sql_result, ()
+
+        if sql:
+            from sql.llm_text_to_sql import validate_question_filters
+
+            try:
+                validate_question_filters(question, sql)
+            except ValueError:
+                sql = None
+                params = ()
+
     if not sql:
         try:
-            from sql.llm_text_to_sql import generate_sql
+            prompt = build_query_plan_prompt(question, catalog=catalog)
 
-            sql = generate_sql(question, provider=provider)
-            sql_method = "llm"
-        except (RuntimeError, ValueError):
+            provider_name = (
+                provider or os.getenv("LLM_PROVIDER", "ollama")
+            ).strip().lower()
+
+            raw_plan = generate(
+                prompt,
+                provider=provider_name,
+                format=(
+                    build_query_plan_schema(catalog)
+                    if provider_name == "ollama"
+                    else None
+                ),
+            )
+
+            plan = json.loads(raw_plan)
+            plan = validate_query_plan(question, plan, catalog=catalog)
+
+            if custom_catalog:
+                clarification_requests = get_semantic_clarifications(
+                    plan,
+                    catalog,
+                )
+
+                if clarification_requests:
+                    return QueryResult(
+                        route=route,
+                        answer=(
+                            "I need you to confirm the meaning of "
+                            "some columns before running this analysis."
+                        ),
+                        plan=plan,
+                        clarification_requests=clarification_requests,
+                        sql_method="structured_plan",
+                    )
+
+            sql, params = compile_query_plan(plan, catalog=catalog)
+            sql_method = "structured_plan"
+
+        except (RuntimeError, ValueError, TypeError) as exc:
+            import traceback
+            print("STRUCTURED PLAN ERROR:")
+            traceback.print_exc()
             return QueryResult(
                 route=route,
-                answer=("I couldn't safely build a query for that question. "
-                        "Try rephrasing it with a clear metric and time period."),
+                answer=(
+                    "I couldn't safely build a query for that question. "
+                    "Try rephrasing it with a clear metric and time period."
+                ),
             )
 
     try:
-        columns, raw_rows = execute(sql)
+        if custom_catalog or catalog.get("dataset_id") == "hr_analytics":
+            database_path = catalog["database"]["file"]
+            allowed_tables = set(catalog["tables"].keys())
+
+            columns, raw_rows = execute(
+                sql,
+                params,
+                db_path=database_path,
+                allowed_tables=allowed_tables,
+            )
+        else:
+            columns, raw_rows = execute(sql, params)
     except (sqlite3.Error, TimeoutError, ValueError):
         return QueryResult(
             route=route,

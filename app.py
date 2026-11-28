@@ -5,8 +5,31 @@ import sqlite3
 import csv
 import io
 import re
+import hashlib
+import copy
+from pathlib import Path
 
 from query_pipeline import analyze_question
+from ingestion.file_loader import load_uploaded_files
+from ingestion.catalog_generator import generate_dataset_catalog
+from ingestion.database_writer import write_dataset_database
+from ingestion.catalog_adapter import build_query_catalog
+from ingestion.dataset_registry import (
+    register_dataset,
+    list_datasets,
+    delete_dataset,
+    update_dataset_catalog,
+)
+
+from ingestion.semantic_clarification import (
+    apply_semantic_clarification,
+)
+
+from ingestion.calculated_metrics import (
+    add_calculated_metric,
+)
+
+import uuid
 
 CURRENCY_SYMBOL = os.getenv("BUSINESS_CURRENCY_SYMBOL", "₹")
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "business.db")
@@ -200,7 +223,12 @@ st.markdown(
 # ---------------- LANDING PAGE KPIs ----------------
 
 def get_landing_kpis():
-    con = sqlite3.connect(DB_PATH)
+    database_uri = f"{Path(DB_PATH).resolve().as_uri()}?mode=ro"
+
+    con = sqlite3.connect(
+        database_uri,
+        uri=True
+    )
     try:
         rows = con.execute("""
             SELECT
@@ -305,6 +333,21 @@ def create_csv_download(data):
 
     return output.getvalue()
 # ---------------- SIDEBAR ----------------
+def reset_semantic_approval(approval_key):
+    """Reset approval whenever a semantic value is edited."""
+    st.session_state[approval_key] = False
+def get_upload_fingerprint(uploaded_files):
+    """Create a stable fingerprint for the currently uploaded files."""
+    digest = hashlib.sha256()
+
+    for uploaded_file in sorted(
+        uploaded_files,
+        key=lambda file: file.name.lower()
+    ):
+        digest.update(uploaded_file.name.encode("utf-8"))
+        digest.update(uploaded_file.getvalue())
+
+    return digest.hexdigest()[:16]
 
 def redact_diagnostics(message):
     """Remove configured credentials before showing process diagnostics."""
@@ -401,6 +444,753 @@ with st.sidebar:
                 else:
                     st.success("Uploaded data is ready.")
                     st.rerun()
+
+    # ---------------- CUSTOM DATASET LIFECYCLE ----------------
+
+    active_dataset_path = st.session_state.get(
+        "active_custom_dataset_path"
+    )
+
+    if active_dataset_path:
+        active_path = Path(active_dataset_path).resolve()
+
+        st.markdown("### Active Custom Dataset")
+        st.success("A custom dataset is currently active.")
+
+        st.caption(f"Database: {active_path.name}")
+
+        if st.button(
+            "Deactivate current dataset",
+            key="deactivate_custom_dataset"
+        ):
+            st.session_state.pop(
+                "active_custom_catalog",
+                None
+            )
+            st.session_state.pop(
+                "active_custom_dataset_path",
+                None
+            )
+            st.session_state.pop(
+                "active_custom_dataset_id",
+                None
+            )
+
+            st.success(
+                "Custom dataset deactivated. "
+                "Your saved dataset is preserved."
+            )
+            st.rerun()
+
+    # ---------------- SAVED DATASETS ----------------
+
+    st.markdown("### Saved Datasets")
+
+    try:
+        saved_datasets = list_datasets()
+
+        if not saved_datasets:
+            st.info("No saved datasets found.")
+
+        else:
+            dataset_options = {
+                record["dataset_id"]: record
+                for record in saved_datasets
+                if isinstance(record, dict)
+                and record.get("dataset_id")
+            }
+
+            if dataset_options:
+                selected_saved_dataset_id = st.selectbox(
+                    "Select a saved dataset",
+                    options=list(dataset_options.keys()),
+                    format_func=lambda dataset_id: (
+                        f"{dataset_options[dataset_id].get('name', 'Unnamed Dataset')} "
+                        f"({', '.join(dataset_options[dataset_id].get('tables', []))})"
+                    ),
+                    key="saved_dataset_selector"
+                )
+
+                if active_dataset_path:
+                    st.info(
+                        "Deactivate the current dataset before "
+                        "reactivating a saved dataset."
+                    )
+
+                elif st.button(
+                    "Reactivate selected dataset",
+                    type="primary",
+                    key="reactivate_saved_dataset"
+                ):
+                    selected_record = dataset_options[
+                        selected_saved_dataset_id
+                    ]
+
+                    try:
+                        managed_directory = (
+                            Path(__file__).resolve().parent
+                            / "data"
+                            / "uploaded_datasets"
+                        ).resolve()
+
+                        database_path = Path(
+                            selected_record.get("database_path", "")
+                        ).resolve()
+
+                        catalog = selected_record.get("catalog")
+
+                        if (
+                            database_path.parent != managed_directory
+                            or not database_path.name.startswith("dataset_")
+                            or database_path.suffix.lower() != ".db"
+                        ):
+                            raise ValueError(
+                                "The saved database path is invalid."
+                            )
+
+                        if not database_path.is_file():
+                            raise FileNotFoundError(
+                                "The saved dataset database no longer exists."
+                            )
+
+                        if not isinstance(catalog, dict):
+                            raise ValueError(
+                                "The saved dataset catalog is missing or invalid."
+                            )
+
+                        catalog_database = catalog.get(
+                            "database", {}
+                        ).get("file")
+
+                        if (
+                            not catalog_database
+                            or Path(catalog_database).resolve() != database_path
+                        ):
+                            raise ValueError(
+                                "The saved catalog and database paths do not match."
+                            )
+
+                        st.session_state["active_custom_catalog"] = catalog
+                        st.session_state["active_custom_dataset_path"] = str(
+                            database_path
+                        )
+                        st.session_state["active_custom_dataset_id"] = (
+                            selected_saved_dataset_id
+                        )
+
+                        st.success(
+                            f"'{selected_record['name']}' activated successfully."
+                        )
+                        st.rerun()
+
+                    except Exception as error:
+                        st.error(
+                            f"Could not reactivate this dataset: {error}"
+                        )
+
+            if dataset_options:
+                selected_record = dataset_options[
+                    selected_saved_dataset_id
+                ]
+
+                active_dataset_id = st.session_state.get(
+                    "active_custom_dataset_id"
+                )
+                active_path = st.session_state.get(
+                    "active_custom_dataset_path"
+                )
+
+                selected_path = Path(
+                    selected_record.get("database_path", "")
+                ).resolve()
+
+                is_active_dataset = (
+                    selected_saved_dataset_id == active_dataset_id
+                    or (
+                        active_path
+                        and selected_path == Path(active_path).resolve()
+                    )
+                )
+
+                st.markdown("#### Dataset management")
+
+                if is_active_dataset:
+                    st.warning(
+                        "Deactivate this dataset before deleting it."
+                    )
+                else:
+                    confirmation_key = (
+                        f"confirm_dataset_deletion_{selected_saved_dataset_id}"
+                    )
+
+                    confirm_delete = st.checkbox(
+                        f"I confirm that I want to permanently delete "
+                        f"'{selected_record.get('name', 'this dataset')}' "
+                        "and its database.",
+                        key=confirmation_key
+                    )
+
+                    if st.button(
+                        "Delete selected dataset",
+                        type="secondary",
+                        disabled=not confirm_delete,
+                        key="delete_saved_dataset"
+                    ):
+                        try:
+                            deleted_record = delete_dataset(
+                                selected_saved_dataset_id
+                            )
+
+                            st.session_state.pop(
+                                "saved_dataset_selector",
+                                None
+                            )
+                            st.session_state.pop(
+                                f"confirm_dataset_deletion_{selected_saved_dataset_id}",
+                                None
+                            )
+
+                            st.success(
+                                f"'{deleted_record['name']}' "
+                                "and its database were deleted."
+                            )
+                            st.rerun()
+
+                        except Exception as error:
+                            st.error(
+                                f"Could not delete the dataset: {error}"
+                            )
+
+    except Exception as error:
+        st.error(f"Could not load saved datasets: {error}")
+
+    # ---------------- CUSTOM DATASET UPLOAD ----------------
+
+    with st.expander("Upload a custom dataset (CSV / Excel)"):
+
+        st.caption(
+            "Upload one or more CSV or Excel files. "
+            "The assistant will inspect their structure, detect "
+            "possible relationships, and generate a dataset catalog. "
+            "This preview does not modify the existing business database."
+        )
+
+        dataset_name = st.text_input(
+            "Dataset name",
+            value="Uploaded Dataset",
+            placeholder="e.g. Branch and Loan Analysis",
+            key="custom_dataset_name"
+        )
+
+        custom_uploads = st.file_uploader(
+            "Choose dataset files",
+            type=["csv", "xlsx"],
+            accept_multiple_files=True,
+            key="custom_dataset_uploads"
+        )
+
+        if custom_uploads:
+            try:
+                custom_datasets = load_uploaded_files(custom_uploads)
+
+                custom_catalog = generate_dataset_catalog(
+                    custom_datasets
+                )
+
+                # Preserve semantic review edits across Streamlit reruns.
+                upload_fingerprint = get_upload_fingerprint(
+                    custom_uploads
+                )
+
+                review_catalog_key = (
+                    f"semantic_review_catalog_{upload_fingerprint}"
+                )
+
+                previous_fingerprint = st.session_state.get(
+                    "semantic_review_fingerprint"
+                )
+
+                if previous_fingerprint != upload_fingerprint:
+                    if previous_fingerprint:
+                        st.session_state.pop(
+                            f"semantic_review_catalog_{previous_fingerprint}",
+                            None
+                        )
+
+                    st.session_state["semantic_review_fingerprint"] = (
+                        upload_fingerprint
+                    )
+
+                    st.session_state[review_catalog_key] = copy.deepcopy(
+                        custom_catalog
+                    )
+                else:
+                    custom_catalog = copy.deepcopy(
+                        st.session_state.get(
+                            review_catalog_key,
+                            custom_catalog
+                        )
+                    )
+
+                st.success(
+                    f"Successfully inspected {len(custom_datasets)} table(s)."
+                )
+
+                st.markdown("#### Dataset overview")
+
+                overview_cols = st.columns(2)
+
+                with overview_cols[0]:
+                    st.metric(
+                        "Tables detected",
+                        len(custom_datasets)
+                    )
+
+                with overview_cols[1]:
+                    st.metric(
+                        "Relationships detected",
+                        len(custom_catalog.get("relationships", []))
+                    )
+
+                st.markdown("#### Table details")
+
+                for table_name, dataframe in custom_datasets.items():
+
+                    with st.expander(
+                        f"{table_name} ({len(dataframe):,} rows)"
+                    ):
+                        st.write(
+                            f"**Columns:** {len(dataframe.columns)}"
+                        )
+
+                        st.dataframe(
+                            dataframe.head(5),
+                            use_container_width=True,
+                            hide_index=True
+                        )
+
+                st.markdown("#### Detected relationships")
+
+                relationships = custom_catalog.get(
+                    "relationships", []
+                )
+
+                if relationships:
+                    st.dataframe(
+                        pd.DataFrame(relationships),
+                        use_container_width=True,
+                        hide_index=True
+                    )
+                else:
+                    st.info(
+                        "No relationships were detected between the uploaded tables."
+                    )
+                # ---------------- SEMANTIC REVIEW ----------------
+
+                st.markdown("#### Semantic Review")
+                st.caption(
+                    "Review the suggested meaning of each column. "
+                    "Editing a value resets its approval. "
+                    "Only explicitly approved definitions are confirmed."
+                )
+
+                role_options = [
+                    "measure",
+                    "dimension",
+                    "id",
+                    "date",
+                ]
+
+                aggregation_options = [
+                    "Not set",
+                    "sum",
+                    "avg",
+                    "min",
+                    "max",
+                ]
+
+                percentage_options = [
+                    "Not specified",
+                    "0_to_1",
+                    "0_to_100",
+                    "Not applicable",
+                ]
+
+                direction_options = [
+                    "Not specified",
+                    "higher",
+                    "lower",
+                    "neutral",
+                    "Not applicable",
+                ]
+
+                for table_name, table_profile in custom_catalog["tables"].items():
+
+                    st.markdown(f"**Table: {table_name}**")
+
+                    for column_name, column_profile in table_profile["columns"].items():
+
+                        semantic_profile = column_profile.get(
+                            "semantic_profile", {}
+                        )
+
+                        field_approval = semantic_profile.setdefault(
+                            "field_approval",
+                            {
+                                "role": "pending",
+                                "default_aggregation": "pending",
+                                "unit": "pending",
+                                "percentage_scale": "pending",
+                                "better_direction": "pending",
+                            },
+                        )
+
+                        prefix = (
+                            f"semantic_{upload_fingerprint}_"
+                            f"{table_name}_{column_name}"
+                        )
+
+                        with st.expander(f"Review: {column_name}"):
+
+                            st.caption(
+                                f"Detected data type: {column_profile.get('data_type', 'unknown')}"
+                            )
+
+                            # Role
+                            role_key = f"{prefix}_role"
+                            role_approval_key = f"{prefix}_role_approved"
+
+                            role_default = semantic_profile.get("role")
+
+                            if role_default not in role_options:
+                                role_default = "dimension"
+
+                            st.selectbox(
+                                "Column role",
+                                role_options,
+                                index=role_options.index(role_default),
+                                key=role_key,
+                                on_change=reset_semantic_approval,
+                                args=(role_approval_key,),
+                            )
+
+                            st.session_state.setdefault(
+                                role_approval_key,
+                                field_approval.get("role") == "approved"
+                            )
+
+                            st.checkbox(
+                                "Approve role",
+                                key=role_approval_key,
+                            )
+
+                            # Default aggregation
+                            aggregation_key = f"{prefix}_aggregation"
+                            aggregation_approval_key = (
+                                f"{prefix}_aggregation_approved"
+                            )
+
+                            aggregation_default = semantic_profile.get(
+                                "default_aggregation"
+                            )
+
+                            if aggregation_default not in aggregation_options:
+                                aggregation_default = "Not set"
+
+                            st.selectbox(
+                                "Default aggregation",
+                                aggregation_options,
+                                index=aggregation_options.index(
+                                    aggregation_default
+                                ),
+                                key=aggregation_key,
+                                on_change=reset_semantic_approval,
+                                args=(aggregation_approval_key,),
+                            )
+
+                            st.checkbox(
+                                "Approve default aggregation",
+                                value=(
+                                    field_approval.get("default_aggregation")
+                                    == "approved"
+                                ),
+                                key=aggregation_approval_key,
+                            )
+
+                            # Unit
+                            unit_key = f"{prefix}_unit"
+                            unit_approval_key = f"{prefix}_unit_approved"
+
+                            st.text_input(
+                                "Unit (e.g. INR, USD, count, hours)",
+                                value=semantic_profile.get("unit") or "",
+                                key=unit_key,
+                                on_change=reset_semantic_approval,
+                                args=(unit_approval_key,),
+                            )
+
+                            st.checkbox(
+                                "Approve unit",
+                                value=field_approval.get("unit") == "approved",
+                                key=unit_approval_key,
+                            )
+
+                            # Percentage scale
+                            percentage_key = f"{prefix}_percentage"
+                            percentage_approval_key = (
+                                f"{prefix}_percentage_approved"
+                            )
+
+                            percentage_default = semantic_profile.get(
+                                "percentage_scale"
+                            )
+
+                            if percentage_default is None:
+                                percentage_default = "Not specified"
+
+                            if percentage_default not in percentage_options:
+                                percentage_default = "Not specified"
+
+                            st.selectbox(
+                                "Percentage scale",
+                                percentage_options,
+                                index=percentage_options.index(
+                                    percentage_default
+                                ),
+                                key=percentage_key,
+                                on_change=reset_semantic_approval,
+                                args=(percentage_approval_key,),
+                            )
+
+                            st.checkbox(
+                                "Approve percentage scale",
+                                value=(
+                                    field_approval.get("percentage_scale")
+                                    == "approved"
+                                ),
+                                key=percentage_approval_key,
+                            )
+
+                            # Better direction
+                            direction_key = f"{prefix}_direction"
+                            direction_approval_key = (
+                                f"{prefix}_direction_approved"
+                            )
+
+                            direction_default = semantic_profile.get(
+                                "better_direction"
+                            )
+
+                            if direction_default is None:
+                                direction_default = "Not specified"
+
+                            if direction_default not in direction_options:
+                                direction_default = "Not specified"
+
+                            st.selectbox(
+                                "Better direction",
+                                direction_options,
+                                index=direction_options.index(
+                                    direction_default
+                                ),
+                                key=direction_key,
+                                on_change=reset_semantic_approval,
+                                args=(direction_approval_key,),
+                            )
+
+                            st.checkbox(
+                                "Approve better direction",
+                                value=(
+                                    field_approval.get("better_direction")
+                                    == "approved"
+                                ),
+                                key=direction_approval_key,
+                            )
+
+                            # Save edited values into the catalog.
+                            semantic_profile["role"] = st.session_state[role_key]
+
+                            aggregation_value = st.session_state[
+                                aggregation_key
+                            ]
+                            semantic_profile["default_aggregation"] = (
+                                None
+                                if aggregation_value == "Not set"
+                                else aggregation_value
+                            )
+
+                            semantic_profile["unit"] = (
+                                st.session_state[unit_key].strip() or None
+                            )
+
+                            percentage_value = st.session_state[
+                                percentage_key
+                            ]
+                            semantic_profile["percentage_scale"] = (
+                                None
+                                if percentage_value in (
+                                    "Not specified",
+                                    "Not applicable",
+                                )
+                                else percentage_value
+                            )
+
+                            semantic_profile["percentage_applicability"] = (
+                                "not_applicable"
+                                if percentage_value == "Not applicable"
+                                else "applicable"
+                            )
+
+                            direction_value = st.session_state[
+                                direction_key
+                            ]
+                            semantic_profile["better_direction"] = (
+                                None
+                                if direction_value in (
+                                    "Not specified",
+                                    "Not applicable",
+                                )
+                                else direction_value
+                            )
+
+                            semantic_profile["direction_applicability"] = (
+                                "not_applicable"
+                                if direction_value == "Not applicable"
+                                else "applicable"
+                            )
+
+                            # Validate approval before accepting it.
+                            approval_values = {
+                                "role": st.session_state[role_approval_key],
+                                "default_aggregation": st.session_state[
+                                    aggregation_approval_key
+                                ],
+                                "unit": st.session_state[unit_approval_key],
+                                "percentage_scale": st.session_state[
+                                    percentage_approval_key
+                                ],
+                                "better_direction": st.session_state[
+                                    direction_approval_key
+                                ],
+                            }
+
+                            for field_name, approved in approval_values.items():
+                                value = semantic_profile.get(field_name)
+
+                                if field_name == "percentage_scale":
+                                    valid = (
+                                        value is not None
+                                        or percentage_value == "Not applicable"
+                                    )
+                                elif field_name == "better_direction":
+                                    valid = (
+                                        value is not None
+                                        or direction_value == "Not applicable"
+                                    )
+                                else:
+                                    valid = value is not None
+
+                                field_approval[field_name] = (
+                                    "approved"
+                                    if approved and valid
+                                    else "pending"
+                                )
+
+                            semantic_profile["approval_status"] = (
+                                "approved"
+                                if all(
+                                    status == "approved"
+                                    for status in field_approval.values()
+                                )
+                                else "pending"
+                            )
+
+                # Persist the reviewed catalog across reruns.
+                st.session_state[review_catalog_key] = copy.deepcopy(
+                    custom_catalog
+                )
+                with st.expander("View generated dataset catalog"):
+                    st.json(custom_catalog)
+
+                if active_dataset_path:
+                    st.info(
+                        "A custom dataset is already active. "
+                        "Deactivate it before activating another dataset."
+                    )
+
+                else:
+                    if st.button(
+                        "Activate this dataset",
+                        type="primary",
+                        key="activate_custom_dataset"
+                    ):
+                        database_path = None
+                        saved_database = None
+
+                        try:
+                            database_path = (
+                                Path(__file__).resolve().parent
+                                / "data"
+                                / "uploaded_datasets"
+                                / f"dataset_{uuid.uuid4().hex}.db"
+                            )
+
+                            saved_database = write_dataset_database(
+                                custom_datasets,
+                                database_path
+                            )
+
+                            if not dataset_name.strip():
+                                raise ValueError("Please enter a dataset name.")
+
+                            query_catalog = build_query_catalog(
+                                custom_catalog,
+                                dataset_name=dataset_name.strip(),
+                                database_file=saved_database
+                            )
+
+                            dataset_id = uuid.uuid4().hex
+
+                            register_dataset(
+                                dataset_id=dataset_id,
+                                name=dataset_name.strip(),
+                                database_path=saved_database,
+                                tables=list(custom_datasets.keys()),
+                                catalog=query_catalog,
+                            )
+
+                            st.session_state["active_custom_catalog"] = query_catalog
+                            st.session_state["active_custom_dataset_path"] = saved_database
+                            st.session_state["active_custom_dataset_id"] = dataset_id
+
+                            st.success(
+                                "Dataset activated successfully. "
+                                "It is now ready for querying."
+                            )
+
+                            st.rerun()
+
+                        except Exception as error:
+                            if saved_database:
+                                failed_path = Path(saved_database)
+                            elif database_path:
+                                failed_path = database_path
+                            else:
+                                failed_path = None
+
+                            if failed_path and failed_path.exists():
+                                failed_path.unlink()
+
+                            st.error(
+                                f"Could not activate this dataset: {error}"
+                            )
+
+
+            except Exception as error:
+                st.error(
+                    f"Unable to inspect the uploaded dataset: {error}"
+                )
+
 
     st.markdown("---")
 
@@ -630,7 +1420,11 @@ with definition_cols[2]:
 
 quick_submit = st.session_state.pop("quick_submit", False)
 
-if st.button("Ask") or quick_submit:
+if (
+    st.button("Ask")
+    or quick_submit
+    or st.session_state.pop("resume_question", False)
+):
     if not question.strip():
         st.warning("Please enter a question.")
 
@@ -638,7 +1432,13 @@ if st.button("Ask") or quick_submit:
 
         with st.spinner("Analyzing..."):
             try:
-                analysis = analyze_question(question, provider=selected_llm_provider)
+                active_catalog = st.session_state.get("active_custom_catalog")
+
+                analysis = analyze_question(
+                    question,
+                    provider=selected_llm_provider,
+                    catalog=active_catalog
+                )
             except Exception as e:
                 st.error(
                     f"Unable to complete the analysis with "
@@ -650,6 +1450,23 @@ if st.button("Ask") or quick_submit:
                 st.stop()
 
         if analysis:
+            clarification_requests = (
+                analysis.clarification_requests or []
+            )
+
+            if clarification_requests:
+                st.session_state[
+                    "pending_semantic_clarifications"
+                ] = clarification_requests
+
+                st.session_state[
+                    "pending_semantic_question"
+                ] = question
+
+                st.rerun()
+
+            route = analysis.route.upper()
+
             route = analysis.route.upper()
             generated_sql = analysis.sql
             answer = analysis.answer
@@ -689,32 +1506,79 @@ if st.button("Ask") or quick_submit:
             else:
                 st.markdown(answer)
 
-            # Keep a chart beside the result it explains, before takeaways/downloads.
+
+            # Keep a chart beside the result it explains.
             if analysis.chart_spec and analysis.rows:
                 chart = analysis.chart_spec
-                chart_data = [dict(zip(analysis.columns or [], row)) for row in analysis.rows]
+                chart_data = [
+                    dict(zip(analysis.columns or [], row))
+                    for row in analysis.rows
+                ]
                 chart_frame = pd.DataFrame(chart_data)
+
                 if chart["type"] == "comparison":
                     st.subheader("Visualization")
+
                     if chart["x"] and chart["x"] in chart_frame:
-                        comparison_frame = chart_frame.set_index(chart["x"])[chart["columns"]]
+                        comparison_frame = chart_frame.set_index(
+                            chart["x"]
+                        )[chart["columns"]]
                     else:
                         result_row = analysis.rows[0]
                         values = {
                             label: result_row[analysis.columns.index(column)]
-                            for label, column in zip(chart["labels"], chart["columns"])
+                            for label, column in zip(
+                                chart["labels"], chart["columns"]
+                            )
                         }
                         comparison_frame = pd.DataFrame(
-                            {chart["metric"]: values.values()}, index=values.keys()
+                            {chart["metric"]: values.values()},
+                            index=values.keys()
                         )
-                    st.bar_chart(comparison_frame, use_container_width=True)
+
+                    st.bar_chart(
+                        comparison_frame,
+                        use_container_width=True
+                    )
+
                 elif chart["x"] in chart_frame and chart["y"] in chart_frame:
                     st.subheader("Visualization")
-                    chart_frame = chart_frame.set_index(chart["x"])
-                    if chart["type"] == "line":
-                        st.line_chart(chart_frame[[chart["y"]]], use_container_width=True)
+
+                    if "city" in chart_frame.columns and chart["x"] == "month":
+                        chart_pivot = chart_frame.pivot_table(
+                            index="month",
+                            columns="city",
+                            values=chart["y"],
+                            aggfunc="sum"
+                        ).sort_index()
+
+                        if chart["type"] == "line":
+                            st.line_chart(
+                                chart_pivot,
+                                use_container_width=True
+                            )
+                        else:
+                            st.bar_chart(
+                                chart_pivot,
+                                use_container_width=True
+                            )
                     else:
-                        st.bar_chart(chart_frame[[chart["y"]]], use_container_width=True)
+                        chart_frame = chart_frame.set_index(chart["x"])
+
+                        if chart["type"] == "line":
+                            st.line_chart(
+                                chart_frame[[chart["y"]]],
+                                use_container_width=True
+                            )
+                        else:
+                            st.bar_chart(
+                                chart_frame[[chart["y"]]],
+                                use_container_width=True
+                            )
+
+
+
+
 
             if business_insight and business_insight.strip():
                 # Do not show analytical takeaways for definition questions.
@@ -750,3 +1614,96 @@ if st.button("Ask") or quick_submit:
                         mime="text/csv"
                     )
 
+# ---------------- PENDING SEMANTIC CLARIFICATION ----------------
+
+pending_requests = st.session_state.get(
+    "pending_semantic_clarifications"
+)
+
+if pending_requests:
+    st.subheader("Column Meaning Confirmation")
+
+    st.info(
+        "Before running this analysis, please confirm "
+        "the meaning of the following columns."
+    )
+
+    clarification_selections = {}
+
+    with st.form("semantic_clarification_form"):
+
+        for index, request in enumerate(pending_requests):
+            st.markdown(
+                f"**{request['table']}.{request['column']}**"
+            )
+
+            st.caption(request["question"])
+
+            clarification_selections[index] = st.selectbox(
+                "Select the correct role",
+                options=request["options"],
+                index=(
+                    request["options"].index(
+                        request["suggested_role"]
+                    )
+                    if request["suggested_role"] in request["options"]
+                    else 0
+                ),
+                key=f"clarification_role_{index}",
+            )
+
+        submitted = st.form_submit_button(
+            "Confirm and continue",
+            type="primary",
+        )
+
+    if submitted:
+        try:
+            updated_catalog = copy.deepcopy(
+                st.session_state["active_custom_catalog"]
+            )
+
+            dataset_id = st.session_state.get(
+                "active_custom_dataset_id"
+            )
+
+            if not dataset_id:
+                raise ValueError(
+                    "No active custom dataset was found."
+                )
+
+            for index, request in enumerate(pending_requests):
+                apply_semantic_clarification(
+                    updated_catalog,
+                    request["table"],
+                    request["column"],
+                    clarification_selections[index],
+                )
+
+            updated_record = update_dataset_catalog(
+                dataset_id,
+                updated_catalog,
+            )
+
+            st.session_state[
+                "active_custom_catalog"
+            ] = updated_record["catalog"]
+
+            st.session_state.pop(
+                "pending_semantic_clarifications",
+                None,
+            )
+
+            st.session_state.pop(
+                "pending_semantic_question",
+                None,
+            )
+
+            st.session_state["resume_question"] = True
+
+            st.rerun()
+
+        except Exception as error:
+            st.error(
+                f"Could not save the clarification: {error}"
+            )

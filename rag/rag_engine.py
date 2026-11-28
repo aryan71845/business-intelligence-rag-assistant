@@ -1,26 +1,28 @@
 
 import os
 import sys
+import re
+import json
 
 import faiss
 import numpy as np
-import streamlit as st
+from functools import lru_cache
 from sentence_transformers import SentenceTransformer
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from llm_provider import generate
 
 
-@st.cache_resource
+@lru_cache(maxsize=1)
 def load_model():
     return SentenceTransformer("all-MiniLM-L6-v2")
 
 
-@st.cache_resource
+@lru_cache(maxsize=1)
 def load_rag_index():
     rag_dir = os.path.dirname(os.path.abspath(__file__))
     index_file = os.path.join(rag_dir, "faiss_index.bin")
-    chunks_file = os.path.join(rag_dir, "chunks.npy")
+    chunks_file = os.path.join(rag_dir, "chunks.json")
 
     if not os.path.isfile(index_file) or not os.path.isfile(chunks_file):
         raise RuntimeError(
@@ -29,7 +31,8 @@ def load_rag_index():
 
     try:
         index = faiss.read_index(index_file)
-        chunks = np.load(chunks_file, allow_pickle=True).tolist()
+        with open(chunks_file, "r", encoding="utf-8") as file:
+            chunks = json.load(file)
     except (OSError, RuntimeError, ValueError) as exc:
         raise RuntimeError(
             "The document search index could not be loaded. Rebuild the RAG index."
@@ -57,7 +60,10 @@ def ask_rag(question, provider=None):
     index, chunks = load_rag_index()
 
     try:
-        question_embedding = model.encode([question.strip()])
+        question_embedding = model.encode(
+            [question.strip()],
+            normalize_embeddings=True
+        )
     except Exception as exc:
         raise RuntimeError(
             "Could not prepare the question for document search."
@@ -71,15 +77,21 @@ def ask_rag(question, provider=None):
         k=top_k
     )
 
+    # Reject chunks that are not sufficiently relevant
+    similarity_threshold = 0.30
+
     # Collect valid and unique chunks
     retrieved_chunks = []
     seen_indices = set()
 
-    for chunk_index in indices[0]:
+    for distance, chunk_index in zip(distances[0], indices[0]):
 
         chunk_index = int(chunk_index)
 
         if chunk_index < 0 or chunk_index >= len(chunks):
+            continue
+
+        if float(distance) < similarity_threshold:
             continue
 
         if chunk_index in seen_indices:
@@ -95,9 +107,7 @@ def ask_rag(question, provider=None):
         retrieved_chunks.append(chunk.strip())
 
     if not retrieved_chunks:
-        raise RuntimeError(
-            "No valid document passages were found. Check the search index."
-        )
+        return "I don't have enough relevant information in the documents to answer that question."
 
     # Combine retrieved chunks into one context
     context = "\n\n--- Relevant document passage ---\n\n".join(
@@ -134,12 +144,22 @@ def ask_rag(question, provider=None):
 }
 
 
+    definition_triggers = [
+        "definition",
+        "meaning",
+        "what does",
+        "what is",
+        "how is",
+        "how are",
+        "explain"
+    ]
+
     if any(
-        word in question_lower
-        for word in ["definition", "meaning", "what does", "what is", "explain"]
+        re.search(r"\b" + re.escape(word) + r"\b", question_lower)
+        for word in definition_triggers
     ):
         for term, heading in definition_terms.items():
-            if term in question_lower:
+            if re.search(r"\b" + re.escape(term) + r"\b", question_lower):
                 for chunk in chunks:
                     if isinstance(chunk, str) and chunk.startswith(heading):
                         return chunk

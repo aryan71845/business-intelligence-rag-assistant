@@ -1,0 +1,8 @@
+loan_ref,branch_code,loan_date,item_category
+L001,B01,2026-01-02,Book
+L002,B01,2026-01-03,Magazine
+L003,B02,2026-01-04,Book
+L004,B02,2026-01-05,Journal
+L005,B03,2026-01-06,Book
+L006,B03,2026-01-07,Magazine
+L007,B04,2026-01-08,Journal

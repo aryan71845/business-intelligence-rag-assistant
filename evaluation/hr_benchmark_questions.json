@@ -1,0 +1,158 @@
+
+{
+  "dataset": "hr_analytics",
+  "database": "data/benchmarks/hr_analytics/hr_analytics.db",
+  "total_questions": 25,
+  "questions": [
+    {
+      "id": "HR01",
+      "category": "Basic KPIs",
+      "question": "How many employees are there in total?",
+      "tables": ["employees"]
+    },
+    {
+      "id": "HR02",
+      "category": "Basic KPIs",
+      "question": "How many employees are currently active?",
+      "tables": ["employees"]
+    },
+    {
+      "id": "HR03",
+      "category": "Basic KPIs",
+      "question": "What is the average salary of all employees?",
+      "tables": ["employees"]
+    },
+    {
+      "id": "HR04",
+      "category": "Basic KPIs",
+      "question": "How many departments does the company have?",
+      "tables": ["departments"]
+    },
+    {
+      "id": "HR05",
+      "category": "Basic KPIs",
+      "question": "What is the average performance score across all reviews?",
+      "tables": ["performance_reviews"]
+    },
+    {
+      "id": "HR06",
+      "category": "Filtering and Grouping",
+      "question": "How many employees belong to each department?",
+      "tables": ["employees", "departments"]
+    },
+    {
+      "id": "HR07",
+      "category": "Filtering and Grouping",
+      "question": "What is the average salary in each department?",
+      "tables": ["employees", "departments"]
+    },
+    {
+      "id": "HR08",
+      "category": "Filtering and Grouping",
+      "question": "How many employees are active and how many are terminated?",
+      "tables": ["employees"]
+    },
+    {
+      "id": "HR09",
+      "category": "Filtering and Grouping",
+      "question": "How many employees earn more than 100000?",
+      "tables": ["employees"]
+    },
+    {
+      "id": "HR10",
+      "category": "Filtering and Grouping",
+      "question": "Which departments have an average salary greater than 100000?",
+      "tables": ["employees", "departments"]
+    },
+    {
+      "id": "HR11",
+      "category": "Joins and Relationships",
+      "question": "List employee IDs, their job titles, and department names.",
+      "tables": ["employees", "departments"]
+    },
+    {
+      "id": "HR12",
+      "category": "Joins and Relationships",
+      "question": "Which manager IDs have the most direct reports, and how many employees report to each?",
+      "tables": ["employees"]
+    },
+    {
+      "id": "HR13",
+      "category": "Joins and Relationships",
+      "question": "Which department has the highest total salary expenditure across all employees, including terminated employees?",
+      "tables": ["employees", "departments"]
+    },
+    {
+      "id": "HR14",
+      "category": "Joins and Relationships",
+      "question": "What is the average performance score for each department?",
+      "tables": ["employees", "departments", "performance_reviews"]
+    },
+    {
+      "id": "HR15",
+      "category": "Joins and Relationships",
+      "question": "Which employee IDs received an Outstanding performance rating?",
+      "tables": ["employees", "performance_reviews"]
+    },
+    {
+      "id": "HR16",
+      "category": "Date-based Analysis",
+      "question": "How many employees were hired in each year?",
+      "tables": ["employees"]
+    },
+    {
+      "id": "HR17",
+      "category": "Date-based Analysis",
+      "question": "How many employees were hired during 2025?",
+      "tables": ["employees"]
+    },
+    {
+      "id": "HR18",
+      "category": "Date-based Analysis",
+      "question": "How many performance reviews were conducted in each year?",
+      "tables": ["performance_reviews"]
+    },
+    {
+      "id": "HR19",
+      "category": "Date-based Analysis",
+      "question": "What was the average attendance rate for each month?",
+      "tables": ["attendance_monthly"]
+    },
+    {
+      "id": "HR20",
+      "category": "Date-based Analysis",
+      "question": "How many employees were terminated in each year?",
+      "tables": ["employees"]
+    },
+    {
+      "id": "HR21",
+      "category": "Advanced Analytics",
+      "question": "Identify the top 5 highest-paid employees.",
+      "tables": ["employees"]
+    },
+    {
+      "id": "HR22",
+      "category": "Advanced Analytics",
+      "question": "Rank departments by average employee salary from highest to lowest.",
+      "tables": ["employees", "departments"]
+    },
+    {
+      "id": "HR23",
+      "category": "Advanced Analytics",
+     "question": "Which 5 employee IDs have the highest average performance scores?",
+      "tables": ["employees", "performance_reviews"]
+    },
+    {
+      "id": "HR24",
+      "category": "Advanced Analytics",
+      "question": "Which departments have the highest absence rate, calculated as total absent days divided by total working days?",
+      "tables": ["employees", "departments", "attendance_monthly"]
+    },
+    {
+      "id": "HR25",
+      "category": "Advanced Analytics",
+      "question": "Which employees have received more than one performance review?",
+      "tables": ["employees", "performance_reviews"]
+    }
+  ]
+}

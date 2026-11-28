@@ -46,7 +46,10 @@ def year_from(q):
 
 
 def data_year_bounds():
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(
+        f"{DB_PATH.as_uri()}?mode=ro",
+        uri=True
+    )
     try:
         start, end = con.execute(
             "SELECT MIN(order_date), MAX(order_date) FROM orders"
@@ -67,7 +70,10 @@ def dimension_values(dimension):
     if dimension not in allowed:
         raise ValueError("Unsupported business dimension.")
     table, column = allowed[dimension]
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(
+        f"{DB_PATH.as_uri()}?mode=ro",
+        uri=True
+    )
     try:
         rows = con.execute(
             f"SELECT DISTINCT LOWER(TRIM({column})) FROM {table} "
@@ -82,6 +88,14 @@ def sql_literal(value):
     """Quote a trusted dimension value for the generated read-only SQL."""
     return "'" + str(value).replace("'", "''") + "'"
 
+def inline_sql_params(sql, params):
+    params_iter = iter(params)
+    return re.sub(
+        r"\?",
+        lambda _: sql_literal(next(params_iter)),
+        sql
+    )
+
 
 def month_from(q):
     for name, number in MONTHS.items():
@@ -90,20 +104,41 @@ def month_from(q):
     return None, None
 
 
-def date_filter(year=None, month=None, prefix="o."):
+def date_filter(year=None, month=None, prefix="o.", params=None):
+    if params is None:
+        params = []
+
     if year and month:
         start = f"{year:04d}-{month:02d}-01"
+
         if month == 12:
             end = f"{year + 1:04d}-01-01"
         else:
             end = f"{year:04d}-{month + 1:02d}-01"
-        return f"{prefix}order_date >= '{start}' AND {prefix}order_date < '{end}'"
+
+        params.extend([start, end])
+        return (
+            f"{prefix}order_date >= ? "
+            f"AND {prefix}order_date < ?"
+        )
+
     if year:
-        return f"{prefix}order_date >= '{year:04d}-01-01' AND {prefix}order_date < '{year + 1:04d}-01-01'"
+        start = f"{year:04d}-01-01"
+        end = f"{year + 1:04d}-01-01"
+
+        params.extend([start, end])
+        return (
+            f"{prefix}order_date >= ? "
+            f"AND {prefix}order_date < ?"
+        )
+
     return ""
 
 
-def quarter_filter(q, prefix="o."):
+def quarter_filter(q, prefix="o.", params=None):
+    if params is None:
+        params = []
+
     y = year_from(q)
 
     if not y:
@@ -131,14 +166,7 @@ def quarter_filter(q, prefix="o."):
     if quarter is None:
         return ""
 
-    starts = {
-        1: 1,
-        2: 4,
-        3: 7,
-        4: 10
-    }
-
-    start_month = starts[quarter]
+    start_month = (quarter - 1) * 3 + 1
 
     if quarter == 4:
         end_year = y + 1
@@ -147,37 +175,44 @@ def quarter_filter(q, prefix="o."):
         end_year = y
         end_month = start_month + 3
 
+    start = f"{y:04d}-{start_month:02d}-01"
+    end = f"{end_year:04d}-{end_month:02d}-01"
+
+    params.extend([start, end])
+
     return (
-        f"{prefix}order_date >= '{y:04d}-{start_month:02d}-01' "
-        f"AND {prefix}order_date < '{end_year:04d}-{end_month:02d}-01'"
+        f"{prefix}order_date >= ? "
+        f"AND {prefix}order_date < ?"
     )
 
 
-def range_filter(q, prefix="o."):
+def range_filter(q, prefix="o.", params=None):
+    if params is None:
+        params = []
+
     y = year_from(q)
 
     if not y:
         return ""
 
     if "first half" in q:
-        return (
-            f"{prefix}order_date >= '{y:04d}-01-01' "
-            f"AND {prefix}order_date < '{y:04d}-07-01'"
-        )
+        start = f"{y:04d}-01-01"
+        end = f"{y:04d}-07-01"
 
-    if "second half" in q:
-        return (
-            f"{prefix}order_date >= '{y:04d}-07-01' "
-            f"AND {prefix}order_date < '{y + 1:04d}-01-01'"
-        )
+    elif "second half" in q:
+        start = f"{y:04d}-07-01"
+        end = f"{y + 1:04d}-01-01"
 
-    month_matches = []
+    else:
+        month_matches = []
 
-    for name, number in MONTHS.items():
-        if re.search(rf"\b{name}\b", q):
-            month_matches.append((number, name))
+        for name, number in MONTHS.items():
+            if re.search(rf"\b{name}\b", q):
+                month_matches.append((number, name))
 
-    if len(month_matches) >= 2:
+        if len(month_matches) < 2:
+            return ""
+
         month_matches.sort()
 
         start_month = month_matches[0][0]
@@ -190,21 +225,28 @@ def range_filter(q, prefix="o."):
             end_year = y
             next_month = end_month + 1
 
-        return (
-            f"{prefix}order_date >= '{y:04d}-{start_month:02d}-01' "
-            f"AND {prefix}order_date < '{end_year:04d}-{next_month:02d}-01'"
-        )
+        start = f"{y:04d}-{start_month:02d}-01"
+        end = f"{end_year:04d}-{next_month:02d}-01"
 
+    params.extend([start, end])
+
+    return (
+        f"{prefix}order_date >= ? "
+        f"AND {prefix}order_date < ?"
+    )
     return ""
 
 
-def time_filter(q):
-    quarter = quarter_filter(q)
+def time_filter(q, params=None):
+    if params is None:
+        params = []
+
+    quarter = quarter_filter(q, params=params)
 
     if quarter:
         return quarter
 
-    date_range = range_filter(q)
+    date_range = range_filter(q, params=params)
 
     if date_range:
         return date_range
@@ -212,7 +254,7 @@ def time_filter(q):
     y = year_from(q)
     _, m = month_from(q)
 
-    return date_filter(y, m)
+    return date_filter(y, m, params=params)
 
 
 def is_performance(q):
@@ -395,11 +437,90 @@ ORDER BY cohort_month, month_number
 """.strip()
 
 
-def _build_known_sql_template(question):
+def _build_known_sql_template(question, params=None):
+    if params is None:
+        params = []
+
     q = question.lower().strip()
+    # Compare revenue across city, year and quarter combinations.
+    if has_revenue(q) and any(
+        term in q for term in ("compare", "comparison", "compared", "versus", " vs ", " and ")
+    ):
+        cities = sorted(dimension_values("city"), key=len, reverse=True)
+        city_periods = []
+
+        for city in cities:
+            pattern = (
+                rf"\b{re.escape(city)}\b\s+"
+                rf"(?:in\s+|for\s+|during\s+)?"
+                rf"(?:q([1-4])\s+)?(20\d{{2}})\b"
+            )
+
+            for match in re.finditer(pattern, q):
+                quarter = int(match.group(1)) if match.group(1) else None
+                year_value = int(match.group(2))
+                city_periods.append((city, year_value, quarter))
+
+        city_periods.sort(key=lambda item: q.find(item[0]))
+
+        # If both cities share one year and quarter.
+        if len(city_periods) < 2:
+            mentioned_cities = [
+                city for city in cities
+                if re.search(rf"\b{re.escape(city)}\b", q)
+            ]
+            years = explicit_years(q)
+            quarter_match = re.search(r"\bq([1-4])\b", q)
+            shared_quarter = (
+                int(quarter_match.group(1)) if quarter_match else None
+            )
+
+            if len(mentioned_cities) == 2 and len(years) == 1:
+                city_periods = [
+                    (city, years[0], shared_quarter)
+                    for city in mentioned_cities
+                ]
+
+        if len(city_periods) == 2:
+            queries = []
+
+            for city, year_value, quarter in city_periods:
+                if quarter:
+                    start_month = (quarter - 1) * 3 + 1
+                    end_month = start_month + 3
+
+                    if end_month == 13:
+                        end_year = year_value + 1
+                        end_month = 1
+                    else:
+                        end_year = year_value
+
+                    date_condition = (
+                        f"o.order_date >= '{year_value}-{start_month:02d}-01' "
+                        f"AND o.order_date < '{end_year}-{end_month:02d}-01'"
+                    )
+                else:
+                    date_condition = (
+                        f"o.order_date >= '{year_value}-01-01' "
+                        f"AND o.order_date < '{year_value + 1}-01-01'"
+                    )
+                params.append(city)
+                queries.append(f"""
+SELECT
+    '{city.title()}' AS city,
+    '{year_value}' AS year,
+    {f"'Q{quarter}'" if quarter else "NULL"} AS quarter,
+    {revenue_expr()} AS completed_revenue
+FROM orders o
+JOIN customers c ON o.customer_id = c.customer_id
+WHERE LOWER(c.city) = ?
+  AND {date_condition}
+""".strip())
+
+            return "\nUNION ALL\n".join(queries)
     year = year_from(q)
     month_name, month = month_from(q)
-    filt = time_filter(q)
+    filt = time_filter(q, [])
     direction = ranking_direction(q)
     rank_limit = ranking_limit(q)
     if "cohort" in q and ("retention" in q or "retained" in q):
@@ -422,13 +543,23 @@ SELECT
 FROM orders
 """.strip()
 
-    # Customer count for a specific segment
+    # Customer count for a specific segment and period
     if "customer" in q and "how many" in q and segment:
+        where_parts = []
+
+        if filt:
+            where_parts.append(filt)
+
+        where_parts.append("LOWER(c.segment) = ?")
+        params.append(segment)
+
         return f"""
 SELECT
-    COUNT(*) AS customer_count
+    COUNT(DISTINCT c.customer_id) AS customer_count
 FROM customers c
-WHERE LOWER(c.segment) = {sql_literal(segment)}
+JOIN orders o
+    ON c.customer_id = o.customer_id
+WHERE {" AND ".join(where_parts)}
 """.strip()
         # Customer performance
     if (
@@ -442,10 +573,13 @@ WHERE LOWER(c.segment) = {sql_literal(segment)}
 
         if customer_match:
             customer_id = int(customer_match.group(1))
-            where_parts = [f"o.customer_id = {customer_id}"]
+            where_parts = []
 
             if filt:
                 where_parts.append(filt)
+
+            where_parts.append("o.customer_id = ?")
+            params.append(customer_id)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -497,10 +631,13 @@ GROUP BY c.customer_id, c.customer_name
         "customer" in q or "customers" in q
     ):
         customer_id = int(customer_match.group(1))
-        where_parts = [f"o.customer_id = {customer_id}"]
+        where_parts = []
 
         if filt:
             where_parts.append(filt)
+
+        where_parts.append("o.customer_id = ?")
+        params.append(customer_id)
 
         where = "WHERE " + " AND ".join(where_parts)
 
@@ -1981,6 +2118,31 @@ ORDER BY completed_revenue {direction}
 LIMIT 1
 """.strip()
 
+    # Monthly completed revenue grouped by city
+    if (
+        has_revenue(q)
+        and has_dimension(q, "month")
+        and has_dimension(q, "city")
+    ):
+        where = f"WHERE {filt}" if filt else ""
+
+        return f"""
+SELECT
+    SUBSTR(o.order_date, 1, 7) AS month,
+    c.city,
+    {revenue_expr()} AS completed_revenue
+FROM orders o
+JOIN customers c
+    ON o.customer_id = c.customer_id
+{where}
+GROUP BY
+    SUBSTR(o.order_date, 1, 7),
+    c.city
+ORDER BY
+    month,
+    c.city
+""".strip()
+    
     if has_revenue(q) and has_dimension(q, "month"):
         if year:
             return f"""
@@ -2190,9 +2352,8 @@ ORDER BY a24.category
         if filt:
             where_parts.append(filt)
 
-        where_parts.append(
-            f"LOWER(c.segment) = {sql_literal(segment)}"
-        )
+        where_parts.append("LOWER(c.segment) = ?")
+        params.append(segment)
 
         where = "WHERE " + " AND ".join(where_parts)
 
@@ -2225,9 +2386,8 @@ JOIN customers c
         if filt:
             where_parts.append(filt)
 
-        where_parts.append(
-            f"LOWER(c.segment) = {sql_literal(segment)}"
-        )
+        where_parts.append("LOWER(c.segment) = ?")
+        params.append(segment)
 
         where = "WHERE " + " AND ".join(where_parts)
 
@@ -2256,9 +2416,8 @@ JOIN customers c
         if filt:
             where_parts.append(filt)
 
-        where_parts.append(
-            f"LOWER(c.segment) = {sql_literal(segment)}"
-        )
+        where_parts.append("LOWER(c.segment) = ?")
+        params.append(segment)
 
         where = "WHERE " + " AND ".join(where_parts)
 
@@ -2481,8 +2640,11 @@ ORDER BY p.category
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(f"LOWER(c.city) = {sql_literal(city)}")
-            where_parts.append(f"LOWER(p.category) = {sql_literal(category)}")
+            where_parts.append("LOWER(c.city) = ?")
+            params.append(city)
+
+            where_parts.append("LOWER(p.category) = ?")
+            params.append(category)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -2515,9 +2677,8 @@ JOIN products p
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(
-                f"LOWER(c.city) = {sql_literal(city)}"
-            )
+            where_parts.append("LOWER(c.city) = ?")
+            params.append(city)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -2548,9 +2709,8 @@ JOIN customers c
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(
-                f"LOWER(p.category) = {sql_literal(category)}"
-            )
+            where_parts.append("LOWER(p.category) = ?")
+            params.append(category)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -2601,8 +2761,11 @@ FROM orders o
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(f"LOWER(c.city) = {sql_literal(city)}")
-            where_parts.append(f"LOWER(p.category) = {sql_literal(category)}")
+            where_parts.append("LOWER(c.city) = ?")
+            params.append(city)
+
+            where_parts.append("LOWER(p.category) = ?")
+            params.append(category)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -2635,9 +2798,8 @@ JOIN products p
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(
-                f"LOWER(c.city) = {sql_literal(city)}"
-            )
+            where_parts.append("LOWER(c.city) = ?")
+            params.append(city)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -2717,9 +2879,8 @@ GROUP BY c.city
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(
-                f"LOWER(p.category) = {sql_literal(category)}"
-            )
+            where_parts.append("LOWER(p.category) = ?")
+            params.append(category)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -2821,8 +2982,11 @@ GROUP BY SUBSTR(o.order_date, 1, 7)
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(f"LOWER(c.city) = {sql_literal(city)}")
-            where_parts.append(f"LOWER(p.category) = {sql_literal(category)}")
+            where_parts.append("LOWER(c.city) = ?")
+            params.append(city)
+
+            where_parts.append("LOWER(p.category) = ?")
+            params.append(category)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -2855,9 +3019,8 @@ JOIN products p
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(
-                f"LOWER(c.city) = {sql_literal(city)}"
-            )
+            where_parts.append("LOWER(c.city) = ?")
+            params.append(city)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -2912,9 +3075,8 @@ GROUP BY c.city
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(
-                f"LOWER(p.category) = {sql_literal(category)}"
-            )
+            where_parts.append("LOWER(p.category) = ?")
+            params.append(category)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -2995,9 +3157,8 @@ LIMIT 100
         if filt:
             where_parts.append(filt)
 
-        where_parts.append(
-            f"LOWER(c.segment) = {sql_literal(segment)}"
-        )
+        where_parts.append("LOWER(c.segment) = ?")
+        params.append(segment)
 
         where = "WHERE " + " AND ".join(where_parts)
 
@@ -3039,9 +3200,8 @@ JOIN customers c
                 if filt:
                     where_parts.append(filt)
 
-                where_parts.append(
-                    f"LOWER(c.city) = {sql_literal(city)}"
-                )
+                where_parts.append("LOWER(c.city) = ?")
+                params.append(city)
 
                 where = "WHERE " + " AND ".join(where_parts)
 
@@ -3069,9 +3229,8 @@ JOIN customers c
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(
-                f"LOWER(p.category) = {sql_literal(category)}"
-            )
+            where_parts.append("LOWER(p.category) = ?")
+            params.append(category)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -3100,9 +3259,8 @@ JOIN products p
                 if filt:
                     where_parts.append(filt)
 
-                where_parts.append(
-                    f"LOWER(c.city) = {sql_literal(city)}"
-                )
+                where_parts.append("LOWER(c.city) = ?")
+                params.append(city)
 
                 where = "WHERE " + " AND ".join(where_parts)
 
@@ -3129,9 +3287,8 @@ JOIN customers c
                 if filt:
                     where_parts.append(filt)
 
-                where_parts.append(
-                    f"LOWER(c.city) = {sql_literal(city)}"
-                )
+                where_parts.append("LOWER(p.category) = ?")
+                params.append(category)
 
                 where = "WHERE " + " AND ".join(where_parts)
 
@@ -3160,9 +3317,8 @@ JOIN customers c
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(
-                f"LOWER(p.category) = {sql_literal(category)}"
-            )
+            where_parts.append("LOWER(p.category) = ?")
+            params.append(category)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -3191,9 +3347,8 @@ JOIN products p
                 if filt:
                     where_parts.append(filt)
 
-                where_parts.append(
-                    f"LOWER(c.city) = {sql_literal(city)}"
-                )
+                where_parts.append("LOWER(c.city) = ?")
+                params.append(city)
 
                 where = "WHERE " + " AND ".join(where_parts)
 
@@ -3221,9 +3376,8 @@ JOIN customers c
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(
-                f"LOWER(p.category) = {sql_literal(category)}"
-            )
+            where_parts.append("LOWER(p.category) = ?")
+            params.append(category)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -3251,9 +3405,8 @@ JOIN products p
             if filt:
                 where_parts.append(filt)
 
-            where_parts.append(
-                f"LOWER(p.category) = {sql_literal(category)}"
-            )
+            where_parts.append("LOWER(p.category) = ?")
+            params.append(category)
 
             where = "WHERE " + " AND ".join(where_parts)
 
@@ -3346,8 +3499,11 @@ FROM orders o
         if filt:
             where_parts.append(filt)
 
-        where_parts.append(f"LOWER(c.city) = {sql_literal(city)}")
-        where_parts.append(f"LOWER(p.category) = {sql_literal(category)}")
+        where_parts.append("LOWER(c.city) = ?")
+        params.append(city)
+
+        where_parts.append("LOWER(p.category) = ?")
+        params.append(category)
 
         where = "WHERE " + " AND ".join(where_parts)
 
@@ -3375,9 +3531,8 @@ JOIN products p
         if filt:
             where_parts.append(filt)
 
-        where_parts.append(
-            f"LOWER(c.city) = {sql_literal(city)}"
-        )
+        where_parts.append("LOWER(c.city) = ?")
+        params.append(city)
 
         where = "WHERE " + " AND ".join(where_parts)
 
@@ -3403,9 +3558,8 @@ JOIN customers c
         if filt:
             where_parts.append(filt)
 
-        where_parts.append(
-            f"LOWER(c.segment) = {sql_literal(segment)}"
-        )
+        where_parts.append("LOWER(c.segment) = ?")
+        params.append(segment)
 
         where = "WHERE " + " AND ".join(where_parts)
 
@@ -3433,9 +3587,8 @@ JOIN customers c
         if filt:
             where_parts.append(filt)
 
-        where_parts.append(
-            f"LOWER(p.category) = {sql_literal(category)}"
-        )
+        where_parts.append("LOWER(p.category) = ?")
+        params.append(category)
 
         where = "WHERE " + " AND ".join(where_parts)
 
@@ -3484,58 +3637,123 @@ FROM orders o
 def explicit_years(question):
     return sorted({int(value) for value in re.findall(r"\b(20\d{2})\b", question)})
 
+def replace_year_token(sql, year, replacement):
+    pattern = rf"(?<![A-Za-z0-9]){year}(?![A-Za-z0-9])"
+    return re.sub(pattern, str(replacement), sql)
 
-def build_known_sql(question):
+def build_known_sql(question, return_params=False):
     years = explicit_years(question)
     if not years:
         relative_year = year_from(question.lower())
         if relative_year is not None:
             years = [relative_year]
-    if len(years) < 2:
-        return _build_known_sql_template(question)
 
-    # Existing comparison templates use 2024 and 2025 as placeholders. Map
-    # any two requested years onto those placeholders, then map the SQL and
-    # output aliases back to the requested years.
+    params = []
+
+    if len(years) < 2:
+        sql = _build_known_sql_template(question, params)
+
+        if sql:
+            date_params = []
+            date_clause = time_filter(
+                question.lower().strip(),
+                date_params
+            )
+
+            if date_clause and date_clause in sql:
+                params[:0] = date_params
+
+        return (sql, params) if return_params else (
+            inline_sql_params(sql, params) if sql else sql
+        )
+
+    if len(years) > 2:
+        return (None, []) if return_params else None
+
     normalized = question
     normalized = re.sub(rf"\b{years[0]}\b", "__FIRST_YEAR__", normalized)
     normalized = re.sub(rf"\b{years[1]}\b", "__SECOND_YEAR__", normalized)
     normalized = normalized.replace("__FIRST_YEAR__", "2024")
     normalized = normalized.replace("__SECOND_YEAR__", "2025")
-    sql = _build_known_sql_template(normalized)
-    if not sql:
-        return sql
 
-    sql = sql.replace("2024", "__FIRST_YEAR__")
-    sql = sql.replace("2025", "__SECOND_YEAR__")
-    sql = sql.replace("2026", "__SECOND_YEAR_END__")
+    sql = _build_known_sql_template(normalized, params)
+    if not sql:
+        return (None, []) if return_params else None
+
+    sql = replace_year_token(sql, 2024, "__FIRST_YEAR__")
+    sql = replace_year_token(sql, 2025, "__SECOND_YEAR__")
+    sql = replace_year_token(sql, 2026, "__SECOND_YEAR_END__")
+
     sql = sql.replace("__FIRST_YEAR__", str(years[0]))
     sql = sql.replace("__SECOND_YEAR__", str(years[1]))
     sql = sql.replace("__SECOND_YEAR_END__", str(years[1] + 1))
-    return sql
+
+    return (sql, params) if return_params else (
+        inline_sql_params(sql, params) if sql else sql
+    )
+
 
 
 def validate_sql(sql):
     if not isinstance(sql, str) or not sql.strip():
         raise ValueError("A SQL query is required.")
 
-    # Ignore leading comments when checking the statement type, so a query
-    # cannot hide a non-SELECT statement behind a comment.
-    clean = sql.strip()
-    while True:
-        clean = re.sub(r"^\s*--[^\r\n]*(?:\r?\n|$)", "", clean)
-        comment = re.match(r"^\s*/\*.*?\*/", clean, flags=re.DOTALL)
-        if not comment:
-            break
-        clean = clean[comment.end():]
-    clean = clean.lstrip().upper()
+    # Mask strings, quoted identifiers, and comments.
+    # This prevents keywords inside them from being treated as SQL commands.
+    masked = list(sql)
+    i = 0
+    n = len(sql)
 
-    if not (
-        clean.startswith("SELECT")
-        or clean.startswith("WITH")
-    ):
+    while i < n:
+        # Single-line comments
+        if sql[i:i + 2] == "--":
+            start = i
+            while i < n and sql[i] not in "\r\n":
+                i += 1
+            for j in range(start, i):
+                masked[j] = " "
+            continue
+
+        # Block comments
+        if sql[i:i + 2] == "/*":
+            start = i
+            end = sql.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+            for j in range(start, i):
+                masked[j] = " "
+            continue
+
+        # Quoted strings and identifiers
+        if sql[i] in ("'", '"', "`", "["):
+            start = i
+            opening = sql[i]
+            closing = "]" if opening == "[" else opening
+            i += 1
+
+            while i < n:
+                if sql[i] == closing:
+                    # Handle doubled quote escaping, e.g. 'it''s'
+                    if i + 1 < n and sql[i + 1] == closing:
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                i += 1
+
+            for j in range(start, i):
+                masked[j] = " "
+            continue
+
+        i += 1
+
+    code = "".join(masked).strip()
+    upper_code = code.upper()
+
+    # Only SELECT and WITH statements are allowed.
+    if not re.match(r"^(SELECT|WITH)\b", upper_code):
         raise ValueError("Only SELECT queries are allowed.")
 
+    # Block dangerous SQL keywords.
     blocked = (
         "DROP",
         "DELETE",
@@ -3545,48 +3763,83 @@ def validate_sql(sql):
         "CREATE",
         "TRUNCATE",
         "ATTACH",
-        "DETACH"
+        "DETACH",
     )
 
-    if any(re.search(rf"\b{word}\b", clean) for word in blocked):
+    if any(re.search(rf"\b{word}\b", upper_code) for word in blocked):
         raise ValueError("Unsafe SQL blocked.")
 
-    if ";" in clean[:-1]:
+    # Allow one optional trailing semicolon, but reject multiple statements.
+    trimmed = upper_code.rstrip()
+
+    if ";" in trimmed[:-1]:
         raise ValueError("Multiple SQL statements are not allowed.")
 
 
-def execute(sql):
+
+
+def execute(sql, params=(), db_path=None, allowed_tables=None):
     validate_sql(sql)
-    allowed_tables = {"orders", "customers", "products"}
+
+    if db_path is None:
+        database_path = DB_PATH
+    else:
+        database_path = Path(db_path)
+
+        if not database_path.is_absolute():
+            project_root = Path(__file__).resolve().parent.parent
+            database_path = project_root / database_path
+
+        database_path = database_path.resolve()
+
+    if not database_path.is_file():
+        raise FileNotFoundError(f"Database not found: {database_path}")
+
+    if allowed_tables is None:
+        permitted_tables = {"orders", "customers", "products"}
+    else:
+        permitted_tables = set(allowed_tables)
+
+        if not permitted_tables:
+            raise ValueError("At least one allowed table is required.")
+
+        for table in permitted_tables:
+            if not isinstance(table, str) or not re.fullmatch(
+                r"[A-Za-z_][A-Za-z0-9_]*", table
+            ):
+                raise ValueError(f"Invalid allowed table name: {table}")
+
     max_rows = 5000
     timeout_seconds = 5
     deadline = time.monotonic() + timeout_seconds
+
     con = sqlite3.connect(
-        f"{DB_PATH.as_uri()}?mode=ro",
+        f"{database_path.as_uri()}?mode=ro",
         uri=True
     )
+
     try:
         allowed_functions = {
-            "abs", "avg", "cast", "count", "julianday", "lower", "max", "min", "ntile",
-            "nullif", "round", "strftime", "substr", "sum", "trim",
+            "abs", "avg", "cast", "count", "julianday", "lower",
+            "max", "min", "ntile", "nullif", "round", "strftime",
+            "substr", "sum", "trim",
         }
-        # Read-only URI mode protects the database file. These connection
-        # settings and the authorizer also prevent writes and dangerous
-        # connection operations even if the SQL validator is bypassed or
-        # SQLite accepts a new statement form.
+
         con.execute("PRAGMA query_only = ON")
+
         denied_actions = {
-            sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE,
-            sqlite3.SQLITE_CREATE_INDEX, sqlite3.SQLITE_CREATE_TABLE,
-            sqlite3.SQLITE_CREATE_TEMP_INDEX, sqlite3.SQLITE_CREATE_TEMP_TABLE,
-            sqlite3.SQLITE_CREATE_TEMP_TRIGGER, sqlite3.SQLITE_CREATE_TEMP_VIEW,
-            sqlite3.SQLITE_CREATE_TRIGGER, sqlite3.SQLITE_CREATE_VIEW,
-            sqlite3.SQLITE_DROP_INDEX, sqlite3.SQLITE_DROP_TABLE,
-            sqlite3.SQLITE_DROP_TEMP_INDEX, sqlite3.SQLITE_DROP_TEMP_TABLE,
-            sqlite3.SQLITE_DROP_TEMP_TRIGGER, sqlite3.SQLITE_DROP_TEMP_VIEW,
-            sqlite3.SQLITE_DROP_TRIGGER, sqlite3.SQLITE_DROP_VIEW,
-            sqlite3.SQLITE_ALTER_TABLE, sqlite3.SQLITE_REINDEX,
-            sqlite3.SQLITE_ANALYZE, sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH,
+            sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE,
+            sqlite3.SQLITE_DELETE, sqlite3.SQLITE_CREATE_INDEX,
+            sqlite3.SQLITE_CREATE_TABLE, sqlite3.SQLITE_CREATE_TEMP_INDEX,
+            sqlite3.SQLITE_CREATE_TEMP_TABLE, sqlite3.SQLITE_CREATE_TEMP_TRIGGER,
+            sqlite3.SQLITE_CREATE_TEMP_VIEW, sqlite3.SQLITE_CREATE_TRIGGER,
+            sqlite3.SQLITE_CREATE_VIEW, sqlite3.SQLITE_DROP_INDEX,
+            sqlite3.SQLITE_DROP_TABLE, sqlite3.SQLITE_DROP_TEMP_INDEX,
+            sqlite3.SQLITE_DROP_TEMP_TABLE, sqlite3.SQLITE_DROP_TEMP_TRIGGER,
+            sqlite3.SQLITE_DROP_TEMP_VIEW, sqlite3.SQLITE_DROP_TRIGGER,
+            sqlite3.SQLITE_DROP_VIEW, sqlite3.SQLITE_ALTER_TABLE,
+            sqlite3.SQLITE_REINDEX, sqlite3.SQLITE_ANALYZE,
+            sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH,
             sqlite3.SQLITE_PRAGMA, sqlite3.SQLITE_TRANSACTION,
             sqlite3.SQLITE_SAVEPOINT,
         }
@@ -3594,33 +3847,50 @@ def execute(sql):
         def authorize(action, arg1, arg2, database, source):
             if action in denied_actions:
                 return sqlite3.SQLITE_DENY
-            if action == sqlite3.SQLITE_READ and arg1 not in allowed_tables:
+
+            if action == sqlite3.SQLITE_READ and arg1 not in permitted_tables:
                 return sqlite3.SQLITE_DENY
+
             if action == sqlite3.SQLITE_FUNCTION:
                 function_name = (arg2 or arg1 or "").lower()
+
                 if function_name not in allowed_functions:
                     return sqlite3.SQLITE_DENY
+
             return sqlite3.SQLITE_OK
 
         con.set_authorizer(authorize)
+
         con.set_progress_handler(
             lambda: 1 if time.monotonic() > deadline else 0,
             1000,
         )
+
         cur = con.cursor()
+
         try:
-            cur.execute(sql)
+            cur.execute(sql, params)
             rows = cur.fetchmany(max_rows + 1)
+
         except sqlite3.OperationalError as exc:
             if "interrupted" in str(exc).lower():
-                raise TimeoutError(f"Query exceeded the {timeout_seconds}-second time limit.") from exc
+                raise TimeoutError(
+                    f"Query exceeded the {timeout_seconds}-second time limit."
+                ) from exc
             raise
+
         if len(rows) > max_rows:
-            raise ValueError(f"Query returned more than the {max_rows}-row limit.")
+            raise ValueError(
+                f"Query returned more than the {max_rows}-row limit."
+            )
+
         columns = [d[0] for d in cur.description or ()]
+
         return columns, rows
+
     finally:
         con.close()
+
 
 
 def money(value):

@@ -1,0 +1,285 @@
+
+{
+  "catalog_version": 1,
+  "dataset_id": "hr_analytics",
+  "dataset_name": "HR Analytics",
+  "database": {
+    "type": "sqlite",
+    "file": "data/benchmarks/hr_analytics/hr_analytics.db"
+  },
+  "tables": {
+    "employees": {
+      "description": "Employee information",
+      "alias": "e",
+      "primary_key": "employee_id",
+      "columns": {
+        "employee_id": "integer",
+        "department_id": "integer",
+        "manager_id": "integer",
+        "job_title": "string",
+        "hire_date": "date",
+        "termination_date": "date",
+        "employment_status": "string",
+        "salary": "number"
+      }
+    },
+    "departments": {
+      "description": "Department information",
+      "alias": "d",
+      "primary_key": "department_id",
+      "columns": {
+        "department_id": "integer",
+        "department_name": "string",
+        "location": "string",
+        "annual_budget": "number"
+      }
+    },
+    "performance_reviews": {
+      "description": "Employee performance reviews",
+      "alias": "pr",
+      "primary_key": "review_id",
+      "columns": {
+        "review_id": "integer",
+        "employee_id": "integer",
+        "review_date": "date",
+        "performance_score": "number",
+        "rating": "string",
+        "bonus_amount": "number"
+      }
+    },
+    "attendance_monthly": {
+      "description": "Monthly employee attendance records",
+      "alias": "a",
+      "primary_key": "attendance_id",
+      "columns": {
+        "attendance_id": "integer",
+        "employee_id": "integer",
+        "period_month": "date",
+        "working_days": "integer",
+        "present_days": "integer",
+        "absent_days": "integer",
+        "leave_days": "integer",
+        "hours_worked": "number",
+        "attendance_rate": "number"
+      }
+    }
+  },
+  "joins": [
+    {
+      "name": "employees_departments",
+      "left_table": "employees",
+      "left_column": "department_id",
+      "right_table": "departments",
+      "right_column": "department_id",
+      "type": "inner"
+    },
+    {
+      "name": "employees_reviews",
+      "left_table": "employees",
+      "left_column": "employee_id",
+      "right_table": "performance_reviews",
+      "right_column": "employee_id",
+      "type": "left"
+    },
+    {
+      "name": "employees_attendance",
+      "left_table": "employees",
+      "left_column": "employee_id",
+      "right_table": "attendance_monthly",
+      "right_column": "employee_id",
+      "type": "left"
+    }
+  ],
+"metrics": {
+  "employee_count": {
+    "description": "Number of distinct employees",
+    "aggregation": "count_distinct",
+    "table": "employees",
+    "column": "employee_id"
+  },
+  "termination_count": {
+    "label": "Termination Count",
+    "table": "employees",
+    "column": "employee_id",
+    "aggregation": "count_distinct",
+    "condition": {
+    "column": "termination_date",
+    "operator": "is_not_null"
+}
+},
+  "average_salary": {
+    "description": "Average employee salary",
+    "aggregation": "avg",
+    "table": "employees",
+    "column": "salary"
+  },
+  "salary_expenditure": {
+    "description": "Total salary expenditure",
+    "aggregation": "sum",
+    "table": "employees",
+    "column": "salary"
+  },
+  "average_performance_score": {
+    "description": "Average performance score across employee reviews",
+    "aggregation": "avg",
+    "table": "performance_reviews",
+    "column": "performance_score"
+  },
+  "review_count": {
+    "description": "Number of performance reviews",
+    "aggregation": "count",
+    "table": "performance_reviews",
+    "column": "review_id"
+  },
+  "average_attendance_rate": {
+    "description": "Average employee attendance rate",
+    "aggregation": "avg",
+    "table": "attendance_monthly",
+    "column": "attendance_rate"
+  },
+  "total_absent_days": {
+    "description": "Total absent days",
+    "aggregation": "sum",
+    "table": "attendance_monthly",
+    "column": "absent_days"
+  },
+  "total_working_days": {
+    "description": "Total working days",
+    "aggregation": "sum",
+    "table": "attendance_monthly",
+    "column": "working_days"
+  },
+  "absence_rate": {
+    "description": "Percentage of absent days out of working days",
+    "calculation": "ratio",
+    "numerator": "total_absent_days",
+    "denominator": "total_working_days",
+    "multiplier": 100,
+    "round": 2
+  }
+},
+"dimensions": {
+  "department": {
+    "table": "departments",
+    "column": "department_name",
+    "type": "string"
+  },
+  "employment_status": {
+    "table": "employees",
+    "column": "employment_status",
+    "type": "string"
+  },
+  "manager": {
+    "table": "employees",
+    "column": "manager_id",
+    "type": "integer"
+  },
+  "job_title": {
+    "table": "employees",
+    "column": "job_title",
+    "type": "string"
+  },
+  "hire_year": {
+    "table": "employees",
+    "column": "hire_date",
+    "type": "date",
+    "transform": "year"
+  },
+  "termination_year": {
+    "table": "employees",
+    "column": "termination_date",
+    "type": "date",
+    "transform": "year"
+  },
+  "review_year": {
+    "table": "performance_reviews",
+    "column": "review_date",
+    "type": "date",
+    "transform": "year"
+  },
+  "review_month": {
+    "table": "performance_reviews",
+    "column": "review_date",
+    "type": "date",
+    "transform": "year_month"
+  },
+  "attendance_month": {
+    "table": "attendance_monthly",
+    "column": "period_month",
+    "type": "date",
+    "transform": "year_month"
+  },
+  "rating": {
+    "table": "performance_reviews",
+    "column": "rating",
+    "type": "string"
+  }
+},
+"filters": {
+  "department": {
+    "table": "departments",
+    "column": "department_name",
+    "type": "string",
+    "operators": ["eq"]
+  },
+  "employment_status": {
+    "table": "employees",
+    "column": "employment_status",
+    "type": "string",
+    "operators": ["eq", "ne"]
+  },
+  "salary": {
+    "table": "employees",
+    "column": "salary",
+    "type": "number",
+    "operators": ["eq", "gt", "gte", "lt", "lte"]
+  },
+  "rating": {
+    "table": "performance_reviews",
+    "column": "rating",
+    "type": "string",
+    "operators": ["eq", "ne"]
+  },
+  "manager": {
+    "table": "employees",
+    "column": "manager_id",
+    "type": "integer",
+    "operators": ["eq"]
+  },
+  "job_title": {
+    "table": "employees",
+    "column": "job_title",
+    "type": "string",
+    "operators": ["eq"]
+  }
+},
+"date_columns": {
+  "hire_date": {
+    "table": "employees",
+    "column": "hire_date",
+    "keywords": ["hired", "hire", "hiring", "recruited", "recruitment"]
+  },
+  "termination_date": {
+    "table": "employees",
+    "column": "termination_date",
+    "keywords": ["terminated", "termination", "terminations"]
+  },
+  "review_date": {
+    "table": "performance_reviews",
+    "column": "review_date",
+    "keywords": ["review", "reviews", "performance"]
+  },
+  "attendance_date": {
+    "table": "attendance_monthly",
+    "column": "period_month",
+    "keywords": ["attendance", "absent", "absence", "present"]
+  }
+},
+    "default_settings": {
+    "max_limit": 1000,
+    "default_limit": 100,
+    "default_date_column": "hire_date",
+    "root_table": "employees",
+    "read_only": true
+    }
+}

@@ -45,23 +45,37 @@ def _nonempty_text(text, provider):
     return text.strip()
 
 
-def generate(prompt, provider=None):
+
+def generate(prompt, provider=None, format=None):
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("Prompt must be a non-empty string.")
+
     provider = (provider or os.getenv("LLM_PROVIDER", "ollama")).strip().lower()
     timeout = _positive_int_env("LLM_TIMEOUT", 90)
 
     if provider == "ollama":
+        request_data = {
+            "model": os.getenv("OLLAMA_MODEL", "llama3.2:3b"),
+            "prompt": prompt,
+            "stream": False,
+        }
+
+        if format is not None:
+            request_data["format"] = format
+
         payload = _post_json(
-            os.getenv("OLLAMA_URL", "http://localhost:11434/api/generate"),
+            os.getenv("OLLAMA_URL", "http://127.0.0.1:11434/api/generate"),
             provider="Ollama",
             timeout=timeout,
-            json={
-                "model": os.getenv("OLLAMA_MODEL", "llama3.2:3b"),
-                "prompt": prompt,
-                "stream": False,
-            },
+            json=request_data,
         )
+        return _nonempty_text(payload.get("response"), "Ollama")
+
+    if format is not None:
+        raise ValueError(
+            "Structured output format is currently supported only by Ollama."
+        )
+
         return _nonempty_text(payload.get("response"), "Ollama")
 
     if provider == "claude":
