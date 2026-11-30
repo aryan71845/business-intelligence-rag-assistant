@@ -9,6 +9,7 @@ import math
 from catalog.catalog_loader import load_catalog, validate_catalog
 from sql.text_to_sql import sql_literal, validate_sql
 from ingestion.calculated_metrics import compile_calculated_expression
+from sql.query_plan import _with_entity_count_capabilities
 
 def get_catalog(catalog_path=None):
     """Load the default catalog or a specified dataset catalog."""
@@ -321,19 +322,13 @@ def _validate_metric_semantics(name, catalog):
         raise ValueError(
             f"Metric '{name}' cannot sum a percentage column."
         )
+
 def build_from_clause(required_tables, catalog):
     if not required_tables:
         raise ValueError("At least one table is required.")
 
     tables = catalog["tables"]
-
-    # Use the root table configured in the catalog.
-    root_table = catalog["default_settings"].get("root_table")
-
-    if root_table not in tables:
-        raise ValueError(
-            f"Invalid root table configured in catalog: {root_table}"
-        )
+    configured_root = catalog["default_settings"].get("root_table")
 
     # Build an undirected join graph.
     graph = {table_name: [] for table_name in tables}
@@ -345,68 +340,92 @@ def build_from_clause(required_tables, catalog):
         graph[left].append((right, join, True))
         graph[right].append((left, join, False))
 
-    joined_tables = {root_table}
-    queue = [root_table]
-    join_sql = []
+    # Prefer a required table as the starting point.
+    candidates = list(required_tables)
 
-    # Find paths to all required tables.
-    while queue and not required_tables.issubset(joined_tables):
-        current = queue.pop(0)
+    if configured_root in tables and configured_root not in candidates:
+        candidates.append(configured_root)
 
-        for neighbor, join, forward in graph[current]:
-            if neighbor in joined_tables:
-                continue
+    best_result = None
 
-            join_type = join.get("type", "inner").upper()
+    # Try each candidate root and find a valid join path.
+    for candidate_root in candidates:
+        joined_tables = {candidate_root}
+        queue = [candidate_root]
+        join_sql = []
 
-            if join_type not in ("INNER", "LEFT"):
-                raise ValueError(
-                    f"Unsupported join type: {join_type}"
+        while queue and not required_tables.issubset(joined_tables):
+            current = queue.pop(0)
+
+            for neighbor, join, forward in graph[current]:
+                if neighbor in joined_tables:
+                    continue
+
+                join_type = join.get("type", "inner").upper()
+
+                if join_type not in ("INNER", "LEFT"):
+                    raise ValueError(
+                        f"Unsupported join type: {join_type}"
+                    )
+
+                if not forward and join_type == "LEFT":
+                    continue
+
+                left_table = join["left_table"]
+                right_table = join["right_table"]
+
+                left_alias = get_table_alias(left_table, catalog)
+                right_alias = get_table_alias(right_table, catalog)
+
+                if forward:
+                    target_table = right_table
+                    target_alias = right_alias
+                    on_condition = (
+                        f"{left_alias}.{join['left_column']} = "
+                        f"{right_alias}.{join['right_column']}"
+                    )
+                else:
+                    target_table = left_table
+                    target_alias = left_alias
+                    on_condition = (
+                        f"{right_alias}.{join['right_column']} = "
+                        f"{left_alias}.{join['left_column']}"
+                    )
+
+                join_sql.append(
+                    f"{join_type} JOIN {target_table} {target_alias} "
+                    f"ON {on_condition}"
                 )
 
-            if not forward and join_type == "LEFT":
-                raise ValueError(
-                    "Cannot reverse a LEFT JOIN while resolving joins."
-                )
+                joined_tables.add(neighbor)
+                queue.append(neighbor)
 
-            left_table = join["left_table"]
-            right_table = join["right_table"]
+                if required_tables.issubset(joined_tables):
+                    break
 
-            left_alias = get_table_alias(left_table, catalog)
-            right_alias = get_table_alias(right_table, catalog)
-
-            if forward:
-                target_table = right_table
-                target_alias = right_alias
-                on_condition = (
-                    f"{left_alias}.{join['left_column']} = "
-                    f"{right_alias}.{join['right_column']}"
-                )
-            else:
-                target_table = left_table
-                target_alias = left_alias
-                on_condition = (
-                    f"{right_alias}.{join['right_column']} = "
-                    f"{left_alias}.{join['left_column']}"
-                )
-
-            join_sql.append(
-                f"{join_type} JOIN {target_table} {target_alias} "
-                f"ON {on_condition}"
+        if required_tables.issubset(joined_tables):
+            score = (
+                0
+                if candidate_root == configured_root
+                and candidate_root in required_tables
+                else 1,
+                len(join_sql),
+                0 if candidate_root in required_tables else 1,
             )
 
-            joined_tables.add(neighbor)
-            queue.append(neighbor)
+            if best_result is None or score < best_result[0]:
+                best_result = (
+                    score,
+                    candidate_root,
+                    join_sql,
+                )
 
-            if required_tables.issubset(joined_tables):
-                break
-
-    missing_tables = required_tables - joined_tables
-
-    if missing_tables:
+    if best_result is None:
         raise ValueError(
-            f"Unable to resolve joins for tables: {missing_tables}"
+            f"Unable to resolve joins for tables: {required_tables}"
         )
+
+    _, root_table, join_sql = best_result
 
     from_clause = (
         f"FROM {root_table} {get_table_alias(root_table, catalog)}"
@@ -416,6 +435,7 @@ def build_from_clause(required_tables, catalog):
         from_clause += "\n" + "\n".join(join_sql)
 
     return from_clause
+
 
 def _normalise_value(field, value, catalog):
     """Validate and normalise a catalog-defined filter value."""
@@ -520,6 +540,7 @@ def compile_query_plan(plan, catalog=None):
         catalog = get_catalog()
     else:
         validate_catalog(catalog)
+    catalog = _with_entity_count_capabilities(catalog)
 
     settings = catalog["default_settings"]
     max_limit = settings.get("max_limit", 500)
@@ -538,15 +559,31 @@ def compile_query_plan(plan, catalog=None):
         or not 1 <= default_limit <= max_limit
     ):
         raise ValueError("Catalog default_limit must be between 1 and max_limit.")
+    query_type = plan.get("query_type", "aggregation")
+
+    if query_type not in ("aggregation", "listing"):
+        raise ValueError("Query type must be aggregation or listing.")
+
     metrics = plan.get("metrics")
     filters = plan.get("filters")
     dimensions = plan.get("dimensions")
     periods = plan.get("periods")
     order_by = plan.get("order_by")
     limit = plan.get("limit")
+    having = plan.get("having", [])
+    non_null_dimensions = plan.get("non_null_dimensions", [])
 
-    if not isinstance(metrics, list) or not metrics:
-        raise ValueError("The query plan must contain at least one metric.")
+    if not isinstance(metrics, list):
+        raise ValueError("Metrics must be a list.")
+
+    if query_type == "aggregation" and not metrics:
+        raise ValueError("Aggregation queries must contain at least one metric.")
+
+    if query_type == "listing" and metrics:
+        raise ValueError("Listing queries must not contain aggregation metrics.")
+
+    if query_type == "listing" and not dimensions:
+        raise ValueError("Listing queries must contain at least one dimension.")
 
     if not isinstance(filters, list):
         raise ValueError("Filters must be a list.")
@@ -559,6 +596,12 @@ def compile_query_plan(plan, catalog=None):
 
     if not isinstance(order_by, list):
         raise ValueError("Order_by must be a list.")
+
+    if not isinstance(having, list):
+        raise ValueError("Having must be a list.")
+
+    if not isinstance(non_null_dimensions, list):
+        raise ValueError("Non-null dimensions must be a list.")
 
     if len(set(metrics)) != len(metrics):
         raise ValueError("Duplicate metrics are not allowed.")
@@ -574,6 +617,12 @@ def compile_query_plan(plan, catalog=None):
         if dimension not in catalog["dimensions"]:
             raise ValueError(f"Unsupported dimension: {dimension}")
 
+    if (
+        len(set(non_null_dimensions)) != len(non_null_dimensions)
+        or any(dimension not in dimensions for dimension in non_null_dimensions)
+    ):
+        raise ValueError("Non-null dimensions must be selected dimensions.")
+
     if limit is not None:
         if isinstance(limit, bool) or not isinstance(limit, int):
             raise ValueError("Limit must be an integer or null.")
@@ -585,6 +634,7 @@ def compile_query_plan(plan, catalog=None):
     select_parts = []
     group_parts = []
     having_parts = []
+    having_values = []
     params = []
 
     required_tables = set()
@@ -594,9 +644,14 @@ def compile_query_plan(plan, catalog=None):
         expression = get_dimension_expression(dimension, catalog)
 
         select_parts.append(f"{expression} AS {dimension}")
-        group_parts.append(expression)
+
+        if query_type == "aggregation":
+            group_parts.append(expression)
 
         required_tables.add(definition["table"])
+
+        if dimension in non_null_dimensions:
+            where_parts.append(f"{expression} IS NOT NULL")
 
     for metric in metrics:
         _validate_metric_semantics(metric, catalog)
@@ -612,6 +667,20 @@ def compile_query_plan(plan, catalog=None):
             and condition.get("operator") == "is_not_null"
         ):
             having_parts.append(f"{metric} > 0")
+
+    for item in having:
+        if not isinstance(item, dict):
+            raise ValueError("Each having condition must be an object.")
+        metric = item.get("metric")
+        operator = item.get("operator")
+        value = item.get("value")
+        if metric not in metrics or operator not in {"gt", "gte", "lt", "lte", "eq"}:
+            raise ValueError("Unsupported having condition.")
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("Having values must be numeric.")
+        having_operator = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<=", "eq": "="}[operator]
+        having_parts.append(f"{metric} {having_operator} ?")
+        having_values.append(value)
 
     for item in filters:
         if not isinstance(item, dict):
@@ -724,10 +793,13 @@ def compile_query_plan(plan, catalog=None):
         else:
             required_tables.add(catalog["dimensions"][field]["table"])
 
+    params.extend(having_values)
     from_clause = build_from_clause(required_tables, catalog)
 
+    select_keyword = "SELECT "
+
     sql = (
-        "SELECT "
+        select_keyword
         + ", ".join(select_parts)
         + "\n"
         + from_clause

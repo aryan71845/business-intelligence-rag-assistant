@@ -27,6 +27,8 @@ from ingestion.semantic_clarification import (
 
 from ingestion.calculated_metrics import (
     add_calculated_metric,
+    approve_calculated_metric,
+    reject_calculated_metric,
 )
 
 import uuid
@@ -253,7 +255,61 @@ def get_landing_kpis():
     finally:
         con.close()
     return {row[0]: row for row in rows}
+def get_custom_dataset_overview(catalog):
+    """Return table row counts and available date ranges for an uploaded dataset."""
+    database_file = catalog.get("database", {}).get("file")
+    tables = catalog.get("tables", {})
 
+    if not database_file or not Path(database_file).is_file():
+        raise FileNotFoundError("The active dataset database was not found.")
+
+    database_uri = f"{Path(database_file).resolve().as_uri()}?mode=ro"
+
+    con = sqlite3.connect(database_uri, uri=True)
+    overview = []
+
+    try:
+        for table_name, table_definition in tables.items():
+            quoted_table = '"' + table_name.replace('"', '""') + '"'
+
+            row_count = con.execute(
+                f"SELECT COUNT(*) FROM {quoted_table}"
+            ).fetchone()[0]
+
+            overview.append({
+                "Table": table_name,
+                "Rows": row_count,
+                "Date range": "Not available",
+            })
+
+            date_columns = [
+                column_name
+                for column_name, data_type
+                in table_definition.get("columns", {}).items()
+                if data_type == "date"
+            ]
+
+            if date_columns:
+                ranges = []
+
+                for column_name in date_columns:
+                    quoted_column = '"' + column_name.replace('"', '""') + '"'
+
+                    minimum, maximum = con.execute(
+                        f"SELECT MIN({quoted_column}), MAX({quoted_column}) "
+                        f"FROM {quoted_table}"
+                    ).fetchone()
+
+                    if minimum is not None:
+                        ranges.append(f"{column_name}: {minimum} to {maximum}")
+
+                if ranges:
+                    overview[-1]["Date range"] = "; ".join(ranges)
+
+    finally:
+        con.close()
+
+    return overview
 def format_business_insight(insight):
     """Convert highest/lowest summaries into readable business insights."""
     import re
@@ -1433,7 +1489,6 @@ if (
         with st.spinner("Analyzing..."):
             try:
                 active_catalog = st.session_state.get("active_custom_catalog")
-
                 analysis = analyze_question(
                     question,
                     provider=selected_llm_provider,
@@ -1472,10 +1527,21 @@ if (
             answer = analysis.answer
             business_insight = analysis.insight
             if route == "SQL":
-                if analysis.sql_method == "llm":
-                    st.caption(f"Source: business database analytics · SQL drafted with {selected_llm_provider.title()} and validated.")
+                if active_catalog is not None:
+                    st.caption(
+                        f"Source: custom dataset ({active_catalog.get('dataset_id', 'uploaded dataset')}) "
+                        f"· Query method: {analysis.sql_method}."
+                    )
+                elif analysis.sql_method == "llm":
+                    st.caption(
+                        f"Source: business database analytics · "
+                        f"SQL drafted with {selected_llm_provider.title()} and validated."
+                    )
                 else:
-                    st.caption("Source: business database analytics. This route does not call the selected AI provider.")
+                    st.caption(
+                        "Source: business database analytics · "
+                        "Predefined SQL route."
+                    )
             elif route == "RAG":
                 st.caption("Source: project documents.")
             elif route == "SQL + RAG":
@@ -1544,10 +1610,20 @@ if (
                 elif chart["x"] in chart_frame and chart["y"] in chart_frame:
                     st.subheader("Visualization")
 
-                    if "city" in chart_frame.columns and chart["x"] == "month":
+                    # Detect an additional categorical dimension for multi-series charts.
+                    series_dimensions = [
+                        column
+                        for column in chart_frame.columns
+                        if column not in (chart["x"], chart["y"])
+                        and not pd.api.types.is_numeric_dtype(chart_frame[column])
+                    ]
+
+                    if series_dimensions:
+                        series_column = series_dimensions[0]
+
                         chart_pivot = chart_frame.pivot_table(
-                            index="month",
-                            columns="city",
+                            index=chart["x"],
+                            columns=series_column,
                             values=chart["y"],
                             aggfunc="sum"
                         ).sort_index()
@@ -1562,6 +1638,7 @@ if (
                                 chart_pivot,
                                 use_container_width=True
                             )
+
                     else:
                         chart_frame = chart_frame.set_index(chart["x"])
 
@@ -1707,3 +1784,278 @@ if pending_requests:
             st.error(
                 f"Could not save the clarification: {error}"
             )
+
+# ---------------- CALCULATED METRICS MANAGEMENT ----------------
+
+active_catalog = st.session_state.get("active_custom_catalog")
+active_dataset_id = st.session_state.get("active_custom_dataset_id")
+
+if active_catalog and active_dataset_id:
+
+    st.markdown("---")
+    st.subheader("Calculated Metrics")
+
+    st.caption(
+        "Create custom business metrics and review them before "
+        "they become available for analytics."
+    )
+
+    # Identify tables containing approved numeric measures.
+    eligible_tables = {}
+
+    for table_name, table_definition in active_catalog.get("tables", {}).items():
+        approved_columns = []
+
+        columns = table_definition.get("columns", {})
+        semantic_profiles = table_definition.get("semantic_profiles", {})
+
+        for column_name, data_type in columns.items():
+            semantic_profile = semantic_profiles.get(column_name, {})
+
+            if (
+                data_type in ("integer", "number", "float", "numeric")
+                and semantic_profile.get("role") == "measure"
+                and semantic_profile.get("field_approval", {}).get("role") == "approved"
+            ):
+                approved_columns.append(column_name)
+
+        if approved_columns:
+            eligible_tables[table_name] = approved_columns
+
+    # ---------------- CREATE METRIC ----------------
+
+    with st.expander("Create a calculated metric", expanded=False):
+
+        if not eligible_tables:
+            st.warning(
+                "No approved numeric measures are available. "
+                "Approve numeric measure columns in the dataset "
+                "before creating calculated metrics."
+            )
+
+        else:
+
+            selected_table = st.selectbox(
+                "Select table",
+                options=list(eligible_tables.keys()),
+                key="calculated_metric_table",
+            )
+
+            available_columns = eligible_tables[selected_table]
+
+            st.caption(
+                "Available measures: "
+                + ", ".join(available_columns)
+            )
+
+            with st.form("create_calculated_metric_form"):
+
+                metric_name = st.text_input(
+                    "Metric name",
+                    placeholder="gross_profit",
+                )
+
+                metric_description = st.text_input(
+                    "Description",
+                    placeholder="Revenue minus cost",
+                )
+
+                expression = st.text_input(
+                    "Calculation expression",
+                    placeholder="revenue - cost",
+                )
+
+                aggregation = st.selectbox(
+                    "Aggregation",
+                    options=["sum", "avg", "min", "max"],
+                    format_func=lambda value: value.upper(),
+                )
+
+                create_metric = st.form_submit_button(
+                    "Create metric",
+                    type="primary",
+                )
+
+            if create_metric:
+
+                try:
+                    updated_catalog = copy.deepcopy(active_catalog)
+
+                    add_calculated_metric(
+                        catalog=updated_catalog,
+                        metric_name=metric_name.strip(),
+                        table_name=selected_table,
+                        expression=expression.strip(),
+                        aggregation=aggregation,
+                        description=metric_description.strip() or None,
+                    )
+
+                    updated_record = update_dataset_catalog(
+                        active_dataset_id,
+                        updated_catalog,
+                    )
+
+                    st.session_state[
+                        "active_custom_catalog"
+                    ] = updated_record["catalog"]
+
+                    st.success(
+                        f"Metric '{metric_name.strip()}' created "
+                        "and submitted for approval."
+                    )
+
+                    st.rerun()
+
+                except Exception as error:
+                    st.error(f"Could not create metric: {error}")
+
+    # ---------------- REVIEW METRICS ----------------
+
+    calculated_metrics = {
+        name: definition
+        for name, definition in active_catalog.get("metrics", {}).items()
+        if definition.get("calculation") == "expression"
+    }
+
+    if calculated_metrics:
+
+        st.markdown("### Metric Review")
+
+        pending_metrics = {
+            name: definition
+            for name, definition in calculated_metrics.items()
+            if definition.get("approval_status") == "pending"
+        }
+
+        if pending_metrics:
+
+            st.info(
+                f"{len(pending_metrics)} metric(s) awaiting approval."
+            )
+
+            for metric_name, definition in pending_metrics.items():
+
+                with st.container(border=True):
+
+                    st.markdown(f"**{metric_name}**")
+
+                    st.caption(
+                        definition.get("description", "")
+                    )
+
+                    st.code(
+                        f"{definition['table']}: "
+                        f"{definition['expression']}"
+                    )
+
+                    st.caption(
+                        f"Aggregation: "
+                        f"{definition['aggregation'].upper()}"
+                    )
+
+                    approve_col, reject_col = st.columns(2)
+
+                    with approve_col:
+
+                        if st.button(
+                            "Approve",
+                            key=f"approve_metric_{metric_name}",
+                            type="primary",
+                            use_container_width=True,
+                        ):
+
+                            try:
+                                updated_catalog = copy.deepcopy(
+                                    active_catalog
+                                )
+
+                                approve_calculated_metric(
+                                    updated_catalog,
+                                    metric_name,
+                                )
+
+                                updated_record = update_dataset_catalog(
+                                    active_dataset_id,
+                                    updated_catalog,
+                                )
+
+                                st.session_state[
+                                    "active_custom_catalog"
+                                ] = updated_record["catalog"]
+
+                                st.success(
+                                    f"'{metric_name}' approved."
+                                )
+
+                                st.rerun()
+
+                            except Exception as error:
+                                st.error(
+                                    f"Approval failed: {error}"
+                                )
+
+                    with reject_col:
+
+                        if st.button(
+                            "Reject",
+                            key=f"reject_metric_{metric_name}",
+                            use_container_width=True,
+                        ):
+
+                            try:
+                                updated_catalog = copy.deepcopy(
+                                    active_catalog
+                                )
+
+                                reject_calculated_metric(
+                                    updated_catalog,
+                                    metric_name,
+                                )
+
+                                updated_record = update_dataset_catalog(
+                                    active_dataset_id,
+                                    updated_catalog,
+                                )
+
+                                st.session_state[
+                                    "active_custom_catalog"
+                                ] = updated_record["catalog"]
+
+                                st.success(
+                                    f"'{metric_name}' rejected."
+                                )
+
+                                st.rerun()
+
+                            except Exception as error:
+                                st.error(
+                                    f"Rejection failed: {error}"
+                                )
+
+        else:
+            st.success("No metrics are awaiting approval.")
+
+        # ---------------- ALL CALCULATED METRICS ----------------
+
+        with st.expander("View all calculated metrics"):
+
+            for metric_name, definition in calculated_metrics.items():
+
+                status = definition.get(
+                    "approval_status",
+                    "unknown",
+                )
+
+                st.markdown(f"**{metric_name}**")
+
+                st.caption(
+                    f"Status: {status.upper()} | "
+                    f"Aggregation: {definition.get('aggregation', '').upper()}"
+                )
+
+                st.write(definition.get("description", ""))
+
+                st.divider()
+
+    else:
+        st.info("No calculated metrics have been created yet.")

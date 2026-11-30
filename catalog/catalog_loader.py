@@ -219,7 +219,7 @@ def validate_catalog(catalog):
                     f"Unsupported aggregation: {metric_name}"
                 )
 
-            if approval_status not in {"pending", "approved"}:
+            if approval_status not in {"pending", "approved", "rejected"}:
                 raise ValueError(
                     f"Invalid approval status: {metric_name}"
                 )

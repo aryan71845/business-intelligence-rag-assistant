@@ -1,10 +1,50 @@
 import unittest
 
+from ingestion.calculated_metrics import (
+    add_calculated_metric,
+    approve_calculated_metric,
+)
 from sql.query_plan import validate_query_plan
 
 
 class TestQueryPlanValidation(unittest.TestCase):
+    def test_listing_query_preserves_requested_fields(self):
+        catalog = {
+            "dataset_id": "custom_dataset",
+            "metrics": {},
+            "dimensions": {
+                "employee_id": {},
+                "job_title": {},
+                "department_name": {},
+            },
+            "filters": {},
+            "date_columns": {},
+        }
 
+        question = "List employee IDs, job titles, and department names."
+
+        plan = {
+            "query_type": "listing",
+            "metrics": [],
+            "filters": [],
+            "dimensions": [],
+            "periods": [],
+            "order_by": [],
+            "limit": None,
+        }
+
+        result = validate_query_plan(
+            question,
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertEqual(result["query_type"], "listing")
+        self.assertEqual(result["metrics"], [])
+        self.assertEqual(
+            result["dimensions"],
+            ["employee_id", "job_title", "department_name"],
+        )
     def test_grouping_by_segment_rejects_invented_filter(self):
         question = "Show refunded orders by customer segment in 2025."
 
@@ -75,7 +115,46 @@ class TestQueryPlanValidation(unittest.TestCase):
 
         self.assertIn("municipality", result["dimensions"])
         self.assertEqual(result["filters"], [])
+    def test_grouping_dimension_is_not_misinterpreted_as_filter_value(self):
+        catalog = {
+            "dataset_id": "custom_dataset",
+            "metrics": {},
+            "dimensions": {
+                "region": {},
+            },
+            "filters": {
+                "city": {
+                    "operators": ["eq"],
+                },
+            },
+            "date_columns": {},
+        }
 
+        question = "Show total revenue by region."
+
+        plan = {
+            "metrics": [],
+            "filters": [
+                {
+                    "field": "city",
+                    "operator": "eq",
+                    "value": "region",
+                }
+            ],
+            "dimensions": [],
+            "periods": [],
+            "order_by": [],
+            "limit": None,
+        }
+
+        result = validate_query_plan(
+            question,
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertIn("region", result["dimensions"])
+        self.assertEqual(result["filters"], [])
     def test_quarterly_grouping_is_preserved(self):
         question = "Show quarterly refunded orders in 2025."
 
@@ -112,7 +191,849 @@ class TestQueryPlanValidation(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             validate_query_plan(question, plan)
+    def test_approved_calculated_metric_is_selected(self):
+        approved_measure = {
+            "role": "measure",
+            "field_approval": {
+                "role": "approved",
+            },
+        }
 
+        catalog = {
+            "dataset_id": "custom_dataset",
+            "tables": {
+                "orders": {
+                    "alias": "o1",
+                    "columns": {
+                        "revenue": "number",
+                    },
+                    "semantic_profiles": {
+                        "revenue": approved_measure,
+                    },
+                },
+            },
+            "metrics": {},
+            "dimensions": {
+                "region": {
+                    "table": "orders",
+                    "column": "region",
+                },
+            },
+            "filters": {},
+            "date_columns": {},
+        }
+
+        add_calculated_metric(
+            catalog=catalog,
+            metric_name="total_revenue_check",
+            table_name="orders",
+            expression="revenue",
+            aggregation="sum",
+        )
+
+        approve_calculated_metric(
+            catalog,
+            "total_revenue_check",
+        )
+
+        question = "Show total revenue by region."
+
+        plan = {
+            "metrics": [],
+            "filters": [],
+            "dimensions": [],
+            "periods": [],
+            "order_by": [],
+            "limit": None,
+        }
+
+        result = validate_query_plan(
+            question,
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertIn("total_revenue_check", result["metrics"])
+        self.assertIn("region", result["dimensions"])
+
+    def _filter_test_catalog(self):
+        return {
+            "dataset_id": "custom_dataset",
+            "tables": {
+                "employees": {
+                    "primary_key": "employee_id",
+                    "columns": {
+                        "employee_id": "integer",
+                        "employment_status": "string",
+                        "department_name": "string",
+                        "salary": "number",
+                    },
+                },
+            },
+            "metrics": {
+                "employees_count": {
+                    "aggregation": "count",
+                    "table": "employees",
+                    "column": "employee_id",
+                },
+            },
+            "dimensions": {
+                "employee_id": {
+                    "table": "employees",
+                    "column": "employee_id",
+                },
+                "employment_status": {
+                    "table": "employees",
+                    "column": "employment_status",
+                },
+                "department_name": {
+                    "table": "employees",
+                    "column": "department_name",
+                },
+            },
+            "filters": {
+                "employment_status": {
+                    "table": "employees",
+                    "column": "employment_status",
+                    "operators": ["eq"],
+                    "allowed_values": ["Active", "Terminated"],
+                },
+                "department_name": {
+                    "table": "employees",
+                    "column": "department_name",
+                    "operators": ["eq"],
+                    "allowed_values": ["Engineering", "Finance", "Sales"],
+                },
+                "salary": {
+                    "table": "employees",
+                    "column": "salary",
+                    "type": "number",
+                    "operators": ["eq", "gt", "gte", "lt", "lte"],
+                },
+            },
+            "date_columns": {},
+        }
+
+    def _empty_plan(self, query_type="listing"):
+        return {
+            "query_type": query_type,
+            "metrics": [],
+            "filters": [],
+            "dimensions": [],
+            "periods": [],
+            "order_by": [],
+            "limit": 100,
+        }
+
+    def test_listing_recovers_omitted_filter(self):
+        catalog = self._filter_test_catalog()
+
+        result = validate_query_plan(
+            "List active employees.",
+            self._empty_plan(),
+            catalog=catalog,
+        )
+
+        self.assertIn(
+            {
+                "field": "employment_status",
+                "operator": "eq",
+                "value": "Active",
+            },
+            result["filters"],
+        )
+        self.assertIn("employee_id", result["dimensions"])
+
+    def test_listing_recovers_multiple_filters(self):
+        catalog = self._filter_test_catalog()
+
+        result = validate_query_plan(
+            "List active employees in Engineering.",
+            self._empty_plan(),
+            catalog=catalog,
+        )
+
+        recovered_filters = {
+            (item["field"], item["value"])
+            for item in result["filters"]
+        }
+
+        self.assertIn(
+            ("employment_status", "Active"),
+            recovered_filters,
+        )
+        self.assertIn(
+            ("department_name", "Engineering"),
+            recovered_filters,
+        )
+
+    def test_count_recovers_omitted_filter(self):
+        catalog = self._filter_test_catalog()
+        plan = self._empty_plan("aggregation")
+
+        result = validate_query_plan(
+            "How many employees are active?",
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertIn("employees_count", result["metrics"])
+        self.assertIn(
+            {
+                "field": "employment_status",
+                "operator": "eq",
+                "value": "Active",
+            },
+            result["filters"],
+        )
+    def test_count_comparing_categories_groups_instead_of_filtering(self):
+        catalog = self._filter_test_catalog()
+
+        plan = self._empty_plan("aggregation")
+        plan["filters"] = [
+            {
+                "field": "employment_status",
+                "operator": "eq",
+                "value": "Active",
+            },
+            {
+                "field": "employment_status",
+                "operator": "eq",
+                "value": "Terminated",
+            },
+        ]
+
+        result = validate_query_plan(
+            "Show how many employees are active and terminated.",
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertIn("employment_status", result["dimensions"])
+        self.assertEqual(result["filters"], [])
+    def test_unjustified_model_having_is_discarded(self):
+        catalog = self._filter_test_catalog()
+
+        plan = self._empty_plan("aggregation")
+        plan["metrics"] = ["employees_count"]
+        plan["having"] = [{
+            "metric": "employees_count",
+            "operator": "gt",
+            "value": 100000,
+        }]
+
+        result = validate_query_plan(
+            "How many employees earn more than 100000?",
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertEqual(result["having"], [])
+        self.assertIn(
+            {
+                "field": "salary",
+                "operator": "gt",
+                "value": "100000",
+            },
+            result["filters"],
+        )
+    def test_listing_recovers_numeric_greater_than_filter(self):
+        catalog = self._filter_test_catalog()
+
+        result = validate_query_plan(
+            "List employees earning more than 100000.",
+            self._empty_plan(),
+            catalog=catalog,
+        )
+
+        self.assertIn(
+            {
+                "field": "salary",
+                "operator": "gt",
+                "value": "100000",
+            },
+            result["filters"],
+        )
+
+    def test_listing_recovers_numeric_less_than_filter(self):
+        catalog = self._filter_test_catalog()
+
+        result = validate_query_plan(
+            "List employees with salary below 80000.",
+            self._empty_plan(),
+            catalog=catalog,
+        )
+
+        self.assertIn(
+            {
+                "field": "salary",
+                "operator": "lt",
+                "value": "80000",
+            },
+            result["filters"],
+        )
+
+    def test_listing_recovers_numeric_greater_than_or_equal_filter(self):
+        catalog = self._filter_test_catalog()
+
+        result = validate_query_plan(
+            "List employees with salary at least 120000.",
+            self._empty_plan(),
+            catalog=catalog,
+        )
+
+        self.assertIn(
+            {
+                "field": "salary",
+                "operator": "gte",
+                "value": "120000",
+            },
+            result["filters"],
+        )
+
+    def test_listing_recovers_numeric_equal_filter(self):
+        catalog = self._filter_test_catalog()
+
+        result = validate_query_plan(
+            "List employees with salary exactly 90000.",
+            self._empty_plan(),
+            catalog=catalog,
+        )
+
+        self.assertIn(
+            {
+                "field": "salary",
+                "operator": "eq",
+                "value": "90000",
+            },
+            result["filters"],
+        )
+    def test_listing_recovers_numeric_range_filter(self):
+        catalog = self._filter_test_catalog()
+
+        result = validate_query_plan(
+            "List employees with salary between 50000 and 100000.",
+            self._empty_plan(),
+            catalog=catalog,
+        )
+
+        self.assertIn(
+            {
+                "field": "salary",
+                "operator": "gte",
+                "value": "50000",
+            },
+            result["filters"],
+        )
+
+        self.assertIn(
+            {
+                "field": "salary",
+                "operator": "lte",
+                "value": "100000",
+            },
+            result["filters"],
+        )
+
+    def _metric_matching_catalog(self):
+        return {
+            "dataset_id": "metric_matching_test",
+            "tables": {},
+            "metrics": {
+                "completed_revenue": {
+                    "aggregation": "sum",
+                    "table": "orders",
+                    "column": "revenue",
+                },
+                "completed_orders": {
+                    "aggregation": "count_distinct",
+                    "table": "orders",
+                    "column": "order_id",
+                },
+                "total_orders": {
+                    "aggregation": "count_distinct",
+                    "table": "orders",
+                    "column": "order_id",
+                },
+                "customer_count": {
+                    "aggregation": "count_distinct",
+                    "table": "customers",
+                    "column": "customer_id",
+                },
+                "average_order_value": {
+                    "calculation": "ratio",
+                    "numerator": "completed_revenue",
+                    "denominator": "completed_orders",
+                },
+                "orders_per_customer": {
+                    "calculation": "ratio",
+                    "numerator": "total_orders",
+                    "denominator": "customer_count",
+                },
+            },
+            "dimensions": {},
+            "filters": {},
+            "date_columns": {},
+        }
+
+    def test_average_order_value_does_not_select_unrelated_order_metric(self):
+        catalog = self._metric_matching_catalog()
+
+        result = validate_query_plan(
+            "Show average order value.",
+            {
+                "query_type": "aggregation",
+                "metrics": [],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=catalog,
+        )
+
+        self.assertEqual(result["metrics"], ["average_order_value"])
+
+    def test_orders_per_customer_does_not_select_average_order_value(self):
+        catalog = self._metric_matching_catalog()
+
+        result = validate_query_plan(
+            "Show orders per customer.",
+            {
+                "query_type": "aggregation",
+                "metrics": [],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=catalog,
+        )
+
+        self.assertEqual(result["metrics"], ["orders_per_customer"])
+
+    def test_department_count_recovers_catalog_entity_metric(self):
+        from catalog.catalog_loader import load_catalog
+        catalog = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "How many departments does the company have?",
+            {
+                "query_type": "aggregation", "metrics": [], "filters": [],
+                "dimensions": [], "periods": [], "order_by": [], "limit": None,
+            },
+            catalog=catalog,
+        )
+        self.assertEqual(result["metrics"], ["count_departments"])
+        self.assertEqual(result["dimensions"], [])
+
+    def test_hr_multi_table_listing_keeps_each_requested_field(self):
+        from catalog.catalog_loader import load_catalog
+        catalog = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "List employee IDs, their job titles, and department names.",
+            {
+                "query_type": "listing", "metrics": [], "filters": [],
+                "dimensions": [], "periods": [], "order_by": [], "limit": None,
+            },
+            catalog=catalog,
+        )
+        self.assertEqual(result["query_type"], "listing")
+        self.assertEqual(
+            result["dimensions"],
+            ["employee_id", "job_title", "department"],
+        )
+    def test_listing_preserves_reverse_requested_column_order(self):
+        catalog = {
+            "dataset_id": "custom_dataset",
+            "metrics": {},
+            "dimensions": {
+                "employee_id": {},
+                "job_title": {},
+                "department_name": {},
+            },
+            "filters": {},
+            "date_columns": {},
+        }
+
+        question = "List department names, job titles, and employee IDs."
+
+        plan = {
+            "query_type": "listing",
+            "metrics": [],
+            "filters": [],
+            "dimensions": [],
+            "periods": [],
+            "order_by": [],
+            "limit": None,
+        }
+
+        result = validate_query_plan(
+            question,
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertEqual(
+            result["dimensions"],
+            ["department_name", "job_title", "employee_id"],
+        )
+    def test_reviews_per_employee_recovers_grouped_count_and_threshold(self):
+        from catalog.catalog_loader import load_catalog
+        catalog = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "Which employees have received more than one performance review?",
+            {
+                "query_type": "aggregation", "metrics": [], "filters": [],
+                "dimensions": [], "periods": [], "order_by": [], "limit": None,
+            },
+            catalog=catalog,
+        )
+        self.assertEqual(result["metrics"], ["review_count"])
+        self.assertIn("employee_id", result["dimensions"])
+        self.assertEqual(result["having"], [{
+            "metric": "review_count", "operator": "gt", "value": 1,
+        }])
+
+
+class TestGroupedNumericMetricPlanning(unittest.TestCase):
+    def setUp(self):
+        self.catalog = {
+            "dataset_id": "generic_accounts",
+            "tables": {
+                "accounts": {
+                    "alias": "a",
+                    "primary_key": "account_id",
+                    "columns": {
+                        "account_id": "integer",
+                        "balance": "number",
+                        "region": "string",
+                    },
+                },
+            },
+            "joins": [],
+            "metrics": {
+                "average_balance": {
+                    "aggregation": "avg",
+                    "table": "accounts",
+                    "column": "balance",
+                },
+            },
+            "dimensions": {
+                "region": {
+                    "table": "accounts",
+                    "column": "region",
+                    "type": "string",
+                },
+            },
+            "filters": {
+                "balance": {
+                    "table": "accounts",
+                    "column": "balance",
+                    "type": "number",
+                    "operators": ["gt", "gte", "lt", "lte", "eq"],
+                },
+            },
+            "default_settings": {
+                "root_table": "accounts",
+                "default_limit": 100,
+                "max_limit": 1000,
+                "read_only": True,
+            },
+        }
+
+    def _plan(self, question):
+        return validate_query_plan(
+            question,
+            {
+                "query_type": "aggregation", "metrics": [], "filters": [],
+                "dimensions": [], "periods": [], "order_by": [], "limit": None,
+            },
+            catalog=self.catalog,
+        )
+
+    def test_grouped_average_preserves_requested_dimension(self):
+        result = self._plan("What is the average balance in each region?")
+        self.assertEqual(result["metrics"], ["average_balance"])
+        self.assertEqual(result["dimensions"], ["region"])
+        self.assertEqual(result["filters"], [])
+
+    def test_hr_grouped_salary_average_preserves_department(self):
+        from catalog.catalog_loader import load_catalog
+        hr = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "What is the average salary in each department?",
+            {
+                "query_type": "aggregation", "metrics": [], "filters": [],
+                "dimensions": [], "periods": [], "order_by": [], "limit": None,
+            },
+            catalog=hr,
+        )
+        self.assertEqual(result["metrics"], ["average_salary"])
+        self.assertEqual(result["dimensions"], ["department"])
+
+    def test_hr_department_average_threshold_uses_having(self):
+        from catalog.catalog_loader import load_catalog
+        hr = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "Which departments have an average salary greater than 100000?",
+            {
+                "query_type": "aggregation", "metrics": [], "filters": [],
+                "dimensions": [], "periods": [], "order_by": [], "limit": None,
+            },
+            catalog=hr,
+        )
+        self.assertEqual(result["metrics"], ["average_salary"])
+        self.assertEqual(result["dimensions"], ["department"])
+        self.assertEqual(result["filters"], [])
+        self.assertEqual(result["having"], [{
+            "metric": "average_salary", "operator": "gt", "value": 100000.0,
+        }])
+
+    def test_hr_status_comparison_uses_unconditioned_employee_count(self):
+        from catalog.catalog_loader import load_catalog
+        from sql.plan_compiler import compile_query_plan
+        hr = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "How many employees are active and how many are terminated?",
+            {
+                "query_type": "aggregation",
+                "metrics": ["termination_count"],
+                "filters": [
+                    {"field": "employment_status", "operator": "eq", "value": "Active"},
+                    {"field": "employment_status", "operator": "eq", "value": "Terminated"},
+                ],
+                "dimensions": ["employment_status"],
+                "periods": [], "order_by": [], "limit": None,
+            },
+            catalog=hr,
+        )
+
+        self.assertEqual(result["metrics"], ["employee_count"])
+        self.assertEqual(result["dimensions"], ["employment_status"])
+        self.assertEqual(result["filters"], [])
+        self.assertEqual(result["having"], [])
+        sql, _ = compile_query_plan(result, catalog=hr)
+        self.assertIn("COUNT(DISTINCT e.employee_id) AS employee_count", sql)
+        self.assertIn("GROUP BY e.employment_status", sql)
+        self.assertNotIn("HAVING", sql)
+
+    def test_hr_raw_salary_threshold_does_not_become_count_having(self):
+        from catalog.catalog_loader import load_catalog
+        from sql.plan_compiler import compile_query_plan
+        hr = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "How many employees earn more than 100000?",
+            {
+                "query_type": "aggregation", "metrics": ["employee_count"],
+                "filters": [{"field": "salary", "operator": "gt", "value": "100000"}],
+                "dimensions": [], "periods": [], "order_by": [], "limit": None,
+            },
+            catalog=hr,
+        )
+
+        self.assertEqual(result["metrics"], ["employee_count"])
+        self.assertEqual(result["filters"], [{
+            "field": "salary", "operator": "gt", "value": "100000",
+        }])
+        self.assertEqual(result["having"], [])
+        sql, params = compile_query_plan(result, catalog=hr)
+        self.assertIn("WHERE e.salary > ?", sql)
+        self.assertNotIn("HAVING", sql)
+        self.assertIn(100000.0, params)
+
+    def test_manager_identifier_group_excludes_nulls_without_limit(self):
+        from catalog.catalog_loader import load_catalog
+        from sql.plan_compiler import compile_query_plan
+        hr = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "Which manager IDs have the most direct reports, and how many employees report to each?",
+            {
+                "query_type": "aggregation", "metrics": ["employee_count"],
+                "filters": [], "dimensions": ["manager"], "periods": [],
+                "order_by": [{"field": "employee_count", "direction": "DESC"}],
+                "limit": None,
+            },
+            catalog=hr,
+        )
+
+        self.assertEqual(result["metrics"], ["employee_count"])
+        self.assertEqual(result["dimensions"], ["manager"])
+        self.assertEqual(result["non_null_dimensions"], ["manager"])
+        self.assertIsNone(result["limit"])
+        sql, _ = compile_query_plan(result, catalog=hr)
+        self.assertIn("WHERE e.manager_id IS NOT NULL", sql)
+        self.assertIn("GROUP BY e.manager_id", sql)
+        self.assertNotRegex(sql, r"\bLIMIT\s+1\s*$")
+
+    def test_highest_inclusive_department_metric_ranks_one_department(self):
+        from catalog.catalog_loader import load_catalog
+        from sql.plan_compiler import compile_query_plan
+        hr = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "Which department has the highest total salary expenditure across all employees, including terminated employees?",
+            {
+                "query_type": "aggregation", "metrics": ["termination_count"],
+                "filters": [{
+                    "field": "employment_status", "operator": "eq",
+                    "value": "Terminated",
+                }],
+                "dimensions": ["department"], "periods": [],
+                "order_by": [{"field": "termination_count", "direction": "DESC"}],
+                "limit": None,
+            },
+            catalog=hr,
+        )
+
+        self.assertEqual(result["metrics"], ["salary_expenditure"])
+        self.assertEqual(result["dimensions"], ["department"])
+        self.assertEqual(result["filters"], [])
+        self.assertEqual(result["order_by"], [{
+            "field": "salary_expenditure", "direction": "DESC",
+        }])
+        self.assertEqual(result["limit"], 1)
+        sql, _ = compile_query_plan(result, catalog=hr)
+        self.assertIn("SUM(e.salary) AS salary_expenditure", sql)
+        self.assertIn("GROUP BY d.department_name", sql)
+        self.assertIn("ORDER BY SUM(e.salary) DESC", sql)
+        self.assertIn("LIMIT 1", sql)
+        self.assertNotIn("employment_status", sql)
+
+    def test_aggregate_threshold_becomes_having_not_raw_filter(self):
+        result = self._plan(
+            "Which regions have an average balance greater than 100000?"
+        )
+        self.assertEqual(result["metrics"], ["average_balance"])
+        self.assertEqual(result["dimensions"], ["region"])
+        self.assertEqual(result["filters"], [])
+        self.assertEqual(result["having"], [{
+            "metric": "average_balance", "operator": "gt", "value": 100000.0,
+        }])
+
+    def test_raw_balance_threshold_remains_a_filter_for_listing(self):
+        result = validate_query_plan(
+            "List accounts with balance greater than 100000.",
+            {
+                "query_type": "listing", "metrics": [], "filters": [],
+                "dimensions": [], "periods": [], "order_by": [], "limit": None,
+            },
+            catalog=self.catalog,
+        )
+        self.assertEqual(result["filters"], [{
+            "field": "balance", "operator": "gt", "value": "100000",
+        }])
+
+
+class TestGroupingPlaceholderFilterValidation(unittest.TestCase):
+
+    def _empty_plan(self, metric=None, filters=None):
+        return {
+            "query_type": "aggregation",
+            "metrics": [metric] if metric else [],
+            "filters": filters or [],
+            "dimensions": [],
+            "periods": [],
+            "order_by": [],
+            "limit": None,
+        }
+
+    def test_hr_employee_count_discards_department_id_placeholder(self):
+        from catalog.catalog_loader import load_catalog
+        result = validate_query_plan(
+            "How many employees belong to each department?",
+            self._empty_plan(filters=[{
+                "field": "department", "operator": "eq", "value": "department_id",
+            }]),
+            catalog=load_catalog("catalog/hr_analytics.json"),
+        )
+        self.assertIn("department", result["dimensions"])
+        self.assertEqual(result["filters"], [])
+
+    def test_hr_salary_average_discards_department_name_placeholder(self):
+        from catalog.catalog_loader import load_catalog
+        result = validate_query_plan(
+            "What is the average salary in each department?",
+            self._empty_plan(filters=[{
+                "field": "department", "operator": "eq", "value": "department_name",
+            }]),
+            catalog=load_catalog("catalog/hr_analytics.json"),
+        )
+        self.assertIn("department", result["dimensions"])
+        self.assertEqual(result["metrics"], ["average_salary"])
+        self.assertEqual(result["filters"], [])
+
+    def test_generic_dimension_physical_column_placeholder_is_discarded(self):
+        catalog = {
+            "tables": {
+                "accounts": {
+                    "alias": "a",
+                    "primary_key": "account_id",
+                    "columns": {
+                        "account_id": "integer",
+                        "balance": "number",
+                        "sales_region_name": "string",
+                        "sales_region_id": "integer",
+                    },
+                },
+            },
+            "joins": [],
+            "metrics": {
+                "average_balance": {
+                    "aggregation": "avg", "table": "accounts", "column": "balance",
+                },
+            },
+            "dimensions": {
+                "sales_region": {
+                    "table": "accounts", "column": "sales_region_name", "type": "string",
+                },
+            },
+            "filters": {
+                "sales_region": {
+                    "table": "accounts", "column": "sales_region_name",
+                    "type": "string", "operators": ["eq"],
+                    "allowed_values": ["East"],
+                },
+            },
+            "default_settings": {
+                "root_table": "accounts", "default_limit": 100,
+                "max_limit": 1000, "read_only": True,
+            },
+        }
+        result = validate_query_plan(
+            "What is the average balance in each sales region?",
+            self._empty_plan(filters=[{
+                "field": "sales_region", "operator": "eq", "value": "sales_region_id",
+            }]),
+            catalog=catalog,
+        )
+        self.assertIn("sales_region", result["dimensions"])
+        self.assertEqual(result["filters"], [])
+
+    def test_genuine_requested_group_filter_is_preserved(self):
+        catalog = {
+            "tables": {
+                "accounts": {
+                    "alias": "a", "primary_key": "account_id",
+                    "columns": {"account_id": "integer", "balance": "number", "region": "string"},
+                },
+            },
+            "joins": [],
+            "metrics": {"average_balance": {"aggregation": "avg", "table": "accounts", "column": "balance"}},
+            "dimensions": {"region": {"table": "accounts", "column": "region", "type": "string"}},
+            "filters": {"region": {"table": "accounts", "column": "region", "type": "string", "operators": ["eq"], "allowed_values": ["East"]}},
+            "default_settings": {"root_table": "accounts", "default_limit": 100, "max_limit": 1000, "read_only": True},
+        }
+        result = validate_query_plan(
+            "What is the average balance in each region for East?",
+            self._empty_plan(filters=[{
+                "field": "region", "operator": "eq", "value": "East",
+            }]),
+            catalog=catalog,
+        )
+        self.assertEqual(result["filters"], [{
+            "field": "region", "operator": "eq", "value": "East",
+        }])
 
 if __name__ == "__main__":
     unittest.main()

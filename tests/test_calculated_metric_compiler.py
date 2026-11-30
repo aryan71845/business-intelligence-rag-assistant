@@ -2,7 +2,10 @@
 import sqlite3
 import unittest
 
-from ingestion.calculated_metrics import add_calculated_metric
+from ingestion.calculated_metrics import (
+    add_calculated_metric,
+    approve_calculated_metric,
+)
 from sql.plan_compiler import compile_query_plan
 
 
@@ -80,7 +83,7 @@ class TestCalculatedMetricCompiler(unittest.TestCase):
             aggregation="sum",
         )
 
-        catalog["metrics"]["profit"]["approval_status"] = "approved"
+        approve_calculated_metric(catalog, "profit")
 
         return catalog
 
@@ -159,7 +162,64 @@ class TestCalculatedMetricCompiler(unittest.TestCase):
 
         finally:
             connection.close()
+    def test_approved_total_revenue_compiles_and_executes(self):
+        catalog = make_catalog()
 
+        add_calculated_metric(
+            catalog=catalog,
+            metric_name="total_revenue_check",
+            table_name="transactions",
+            expression="revenue",
+            aggregation="sum",
+        )
+
+        approve_calculated_metric(catalog, "total_revenue_check")
+
+        sql, params = compile_query_plan(
+            make_plan(
+                "total_revenue_check",
+                dimensions=["region"],
+            ),
+            catalog=catalog,
+        )
+
+        connection = sqlite3.connect(":memory:")
+
+        try:
+            connection.execute("""
+                CREATE TABLE transactions (
+                    transaction_id INTEGER,
+                    revenue REAL,
+                    cost REAL,
+                    region TEXT
+                )
+            """)
+
+            connection.executemany(
+                """
+                INSERT INTO transactions
+                (transaction_id, revenue, cost, region)
+                VALUES (?, ?, ?, ?)
+                """,
+                [
+                    (1, 100, 40, "North"),
+                    (2, 50, 20, "North"),
+                    (3, 80, 30, "South"),
+                ],
+            )
+
+            results = connection.execute(sql, params).fetchall()
+
+            self.assertEqual(
+                dict(results),
+                {
+                    "North": 150,
+                    "South": 80,
+                },
+            )
+
+        finally:
+            connection.close()
     def test_calculated_metric_can_be_used_for_ordering(self):
         catalog = self.make_profit_catalog()
 

@@ -291,5 +291,39 @@ def add_calculated_metric(
     }
 
     metrics[metric_name] = metric_definition
+    return metric_definition
 
+
+def approve_calculated_metric(catalog, metric_name):
+    """Approve a pending calculated metric."""
+
+    metrics = catalog.get("metrics", {})
+    metric = metrics.get(metric_name)
+
+    if not metric:
+        raise ValueError(f"Metric not found: {metric_name}")
+
+    if metric.get("approval_status") != "pending":
+        raise ValueError("Only pending metrics can be approved.")
+
+    metric["approval_status"] = "approved"
+
+    return metric
+
+
+def reject_calculated_metric(catalog, metric_name):
+    """Reject a pending calculated metric."""
+
+    metrics = catalog.get("metrics", {})
+    metric = metrics.get(metric_name)
+
+    if not metric:
+        raise ValueError(f"Metric not found: {metric_name}")
+
+    if metric.get("approval_status") != "pending":
+        raise ValueError("Only pending metrics can be rejected.")
+
+    metric["approval_status"] = "rejected"
+
+    return metric
     return catalog

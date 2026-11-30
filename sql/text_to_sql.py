@@ -61,19 +61,64 @@ def data_year_bounds():
     return int(start[:4]), int(end[:4])
 
 
-def dimension_values(dimension):
-    allowed = {
-        "city": ("customers", "city"),
-        "category": ("products", "category"),
-        "segment": ("customers", "segment"),
-    }
-    if dimension not in allowed:
-        raise ValueError("Unsupported business dimension.")
-    table, column = allowed[dimension]
+def dimension_values(dimension, catalog=None, database_path=None):
+    if catalog is None:
+        allowed = {
+            "city": ("customers", "city"),
+            "category": ("products", "category"),
+            "segment": ("customers", "segment"),
+        }
+
+        if dimension not in allowed:
+            raise ValueError("Unsupported business dimension.")
+
+        table, column = allowed[dimension]
+        db_path = DB_PATH
+
+    else:
+        dimensions = catalog.get("dimensions", {})
+        definition = dimensions.get(dimension)
+
+        if not isinstance(definition, dict):
+            raise ValueError("Unsupported dataset dimension.")
+
+        # Transformed dimensions are not ordinary categorical values.
+        if definition.get("transform") is not None:
+            raise ValueError("Transformed dimensions are not supported.")
+
+        table = definition.get("table")
+        column = definition.get("column")
+
+        table_definition = catalog.get("tables", {}).get(table, {})
+        if column not in table_definition.get("columns", {}):
+            raise ValueError("Invalid dimension definition.")
+
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", table):
+            raise ValueError("Invalid dimension table.")
+
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", column):
+            raise ValueError("Invalid dimension column.")
+
+        if database_path is not None:
+            db_path = Path(database_path)
+        else:
+            database_file = catalog.get("database", {}).get("file")
+
+            if not database_file:
+                raise ValueError("Dataset database path is missing.")
+
+            db_path = Path(database_file)
+
+            if not db_path.is_absolute():
+                db_path = Path(__file__).resolve().parent.parent / db_path
+
+    db_path = db_path.resolve()
+
     con = sqlite3.connect(
-        f"{DB_PATH.as_uri()}?mode=ro",
+        f"{db_path.as_uri()}?mode=ro",
         uri=True
     )
+
     try:
         rows = con.execute(
             f"SELECT DISTINCT LOWER(TRIM({column})) FROM {table} "
@@ -81,6 +126,7 @@ def dimension_values(dimension):
         ).fetchall()
     finally:
         con.close()
+
     return sorted(row[0] for row in rows)
 
 
@@ -347,24 +393,59 @@ def anomaly_limit(q):
     return ""
 
 
-def has_dimension(q, dimension):
-    if dimension == "month":
-        return (
-    "month" in q
-    or "monthly" in q
-    or "each month" in q
-    or "per month" in q
-    or "by month" in q
-    or "anomal" in q
-)
-    if dimension == "city":
-        return "city" in q or "cities" in q
-    if dimension == "category":
-        categories = dimension_values("category")
-        return (
-        "category" in q
-        or "categories" in q
-        or any(category in q for category in categories)
+def has_dimension(q, dimension, catalog=None):
+    """Detect a requested grouping/filter dimension generically.
+
+    When a catalog is supplied, its ordinary dimension values are used for
+    value-based detection. The no-catalog form retains built-in callers that
+    rely on Retail Sales dimension values.
+    """
+    question = str(q).lower()
+    definition = (catalog or {}).get("dimensions", {}).get(dimension, {})
+    transform = definition.get("transform") if isinstance(definition, dict) else None
+    temporal = transform or dimension
+    if temporal == "year_month":
+        temporal = "month"
+
+    if temporal == "month":
+        return bool(
+            re.search(r"\bmonths?\b|\bmonthly\b|\banomal", question)
+            or "each month" in question
+            or "per month" in question
+            or "by month" in question
+        )
+    if temporal == "year":
+        return bool(
+            re.search(r"\byears?\b|\byearly\b|\bannual(?:ly)?\b|\b20\d{2}\b", question)
+        )
+    if temporal == "quarter":
+        return bool(
+            re.search(r"\bquarters?\b|\bquarterly\b|\bq[1-4]\b", question)
+        )
+
+    label = dimension.replace("_", " ").lower()
+    escaped_label = re.escape(label)
+    if re.search(rf"(?<![a-z0-9]){escaped_label}(?![a-z0-9])", question):
+        return True
+    if " " not in label and re.search(
+        rf"(?<![a-z0-9]){escaped_label}s(?![a-z0-9])", question
+    ):
+        return True
+
+    try:
+        values = dimension_values(
+            dimension,
+            catalog=catalog,
+        ) if catalog is not None else dimension_values(dimension)
+    except ValueError:
+        return False
+
+    return any(
+        re.search(
+            rf"(?<![a-z0-9]){re.escape(str(value).lower())}(?![a-z0-9])",
+            question,
+        )
+        for value in values
     )
 
 
@@ -3641,7 +3722,38 @@ def replace_year_token(sql, year, replacement):
     pattern = rf"(?<![A-Za-z0-9]){year}(?![A-Za-z0-9])"
     return re.sub(pattern, str(replacement), sql)
 
-def build_known_sql(question, return_params=False):
+def _uses_retail_catalog_database(catalog):
+    """Check schema and path capability required by the legacy SQL templates."""
+    database = catalog.get("database", {})
+    database_file = database.get("file") if isinstance(database, dict) else None
+    if not database_file:
+        return False
+
+    path = Path(database_file)
+    if not path.is_absolute():
+        path = Path(__file__).resolve().parent.parent / path
+    if path.resolve() != DB_PATH.resolve():
+        return False
+
+    required = {
+        "orders": {"order_id", "order_date", "customer_id", "product_id", "status", "revenue"},
+        "customers": {"customer_id", "city", "segment"},
+        "products": {"product_id", "category"},
+    }
+    tables = catalog.get("tables", {})
+    return all(
+        isinstance(tables.get(table), dict)
+        and required_columns.issubset(tables[table].get("columns", {}))
+        for table, required_columns in required.items()
+    )
+
+
+def build_known_sql(question, return_params=False, catalog=None):
+    # These templates target the built-in Retail Sales schema and database.
+    # A caller with another active catalog must use the structured planner.
+    if catalog is not None and not _uses_retail_catalog_database(catalog):
+        return (None, []) if return_params else None
+
     years = explicit_years(question)
     if not years:
         relative_year = year_from(question.lower())

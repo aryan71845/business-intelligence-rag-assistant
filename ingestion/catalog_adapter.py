@@ -309,12 +309,23 @@ def build_query_catalog(
 
                 continue
 
-            # Exclude IDs and genuinely high-cardinality text fields.
+            # Preserve identifiers as dimensions for record-level listings.
+            if is_identifier or column_name == primary_keys[table_name]:
+                dimension_name = _make_unique_name(
+                    column_name,
+                    dimensions,
+                )
+
+                dimensions[dimension_name] = {
+                    "table": table_name,
+                    "column": column_name,
+                    "type": data_type,
+                }
+
+                continue
+
             # Keep useful categorical columns in small datasets.
             if data_type == "string":
-                if is_identifier:
-                    continue
-
                 cardinality_threshold = max(
                     10,
                     min(100, row_count * 0.5)

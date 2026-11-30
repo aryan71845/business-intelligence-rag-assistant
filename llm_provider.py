@@ -3,9 +3,20 @@
 Configure LLM_PROVIDER and the matching API key in the environment. API keys
 are never stored in the source tree.
 """
+from datetime import datetime, timezone
+from contextvars import ContextVar
+import json
 import os
+from pathlib import Path
+import threading
+import time
+import uuid
 
 import requests
+
+
+_DIAGNOSTIC_CALL = ContextVar("llm_diagnostic_call", default=None)
+_DIAGNOSTIC_LOCK = threading.Lock()
 
 
 def _positive_int_env(name, default, minimum=1):
@@ -46,7 +57,111 @@ def _nonempty_text(text, provider):
 
 
 
+def _diagnostic_model(provider):
+    return {
+        "ollama": os.getenv("OLLAMA_MODEL", "llama3.2:3b"),
+        "claude": os.getenv("CLAUDE_MODEL", "claude-haiku-4-5-20251001"),
+        "gemini": os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+    }.get(provider)
+
+
+def _write_diagnostic(record, path=None):
+    """Append one safe provider diagnostic without affecting generation."""
+    try:
+        path = Path(path or os.getenv("LLM_DIAGNOSTICS_PATH", "logs/llm_provider.jsonl"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps(record, ensure_ascii=False) + "\n"
+        with _DIAGNOSTIC_LOCK:
+            with path.open("a", encoding="utf-8") as stream:
+                stream.write(line)
+    except Exception:
+        # Diagnostics are best effort and must never block a query.
+        pass
+
+
+def _float_env(name, default, minimum=0.0):
+    raw_value = os.getenv(name, str(default))
+    try:
+        value = float(raw_value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a number.") from exc
+    if value < minimum:
+        raise ValueError(f"{name} must be at least {minimum}.")
+    return value
+
+
+def _integer_env(name, default, minimum=0):
+    raw_value = os.getenv(name, str(default))
+    try:
+        value = int(raw_value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be an integer.") from exc
+    if value < minimum:
+        raise ValueError(f"{name} must be at least {minimum}.")
+    return value
+
+
+def record_plan_validation(result, error_type=None):
+    """Append a validation event for this context's latest generation call."""
+    if result not in {"passed", "failed", "not_validated"}:
+        return
+    diagnostic_call = _DIAGNOSTIC_CALL.get()
+    if not diagnostic_call:
+        return
+
+    failure_type = None
+    if result == "failed" and isinstance(error_type, str):
+        # Store only a type token, never exception text or dataset values.
+        if error_type.replace("_", "").isalnum():
+            failure_type = error_type
+
+    call_id, log_path = diagnostic_call
+    _write_diagnostic({
+        "event": "plan_validation",
+        "call_id": call_id,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "validation_result": result,
+        "validation_failure_type": failure_type,
+    }, path=log_path)
+
+
 def generate(prompt, provider=None, format=None):
+    resolved_provider = (provider or os.getenv("LLM_PROVIDER", "ollama")).strip().lower()
+    started = time.perf_counter()
+    captured = {"raw_output": None}
+    call_id = uuid.uuid4().hex
+    log_path = os.getenv("LLM_DIAGNOSTICS_PATH", "logs/llm_provider.jsonl")
+    _DIAGNOSTIC_CALL.set((call_id, log_path))
+    try:
+        result = _generate(prompt, provider=resolved_provider, format=format, _captured=captured)
+    except Exception as exc:
+        _write_diagnostic({
+            "provider": resolved_provider,
+            "call_id": call_id,
+            "model": _diagnostic_model(resolved_provider),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "latency_ms": round((time.perf_counter() - started) * 1000, 3),
+            "raw_output": captured["raw_output"],
+            "status": "failure",
+            "error_type": type(exc).__name__,
+            "validation_result": "not_validated",
+        }, path=log_path)
+        raise
+
+    _write_diagnostic({
+        "provider": resolved_provider,
+        "call_id": call_id,
+        "model": _diagnostic_model(resolved_provider),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "latency_ms": round((time.perf_counter() - started) * 1000, 3),
+        "raw_output": captured["raw_output"],
+        "status": "success",
+        "validation_result": "not_validated",
+    }, path=log_path)
+    return result
+
+
+def _generate(prompt, provider=None, format=None, _captured=None):
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("Prompt must be a non-empty string.")
 
@@ -58,6 +173,12 @@ def generate(prompt, provider=None, format=None):
             "model": os.getenv("OLLAMA_MODEL", "llama3.2:3b"),
             "prompt": prompt,
             "stream": False,
+            "options": {
+                "temperature": _float_env("OLLAMA_TEMPERATURE", 0),
+                "seed": _integer_env("OLLAMA_SEED", 42),
+                "num_ctx": _positive_int_env("OLLAMA_NUM_CTX", 8192),
+                "num_predict": _positive_int_env("OLLAMA_NUM_PREDICT", 1024),
+            },
         }
 
         if format is not None:
@@ -69,7 +190,10 @@ def generate(prompt, provider=None, format=None):
             timeout=timeout,
             json=request_data,
         )
-        return _nonempty_text(payload.get("response"), "Ollama")
+        text = payload.get("response")
+        if _captured is not None:
+            _captured["raw_output"] = text
+        return _nonempty_text(text, "Ollama")
 
     if format is not None:
         raise ValueError(
@@ -94,6 +218,7 @@ def generate(prompt, provider=None, format=None):
             json={
                 "model": os.getenv("CLAUDE_MODEL", "claude-haiku-4-5-20251001"),
                 "max_tokens": _positive_int_env("LLM_MAX_TOKENS", 1024),
+                "temperature": 0,
                 "messages": [{"role": "user", "content": prompt}],
             },
         )
@@ -105,6 +230,8 @@ def generate(prompt, provider=None, format=None):
             for block in blocks
             if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str)
         )
+        if _captured is not None:
+            _captured["raw_output"] = text
         return _nonempty_text(text, "Claude")
 
     if provider == "gemini":
@@ -117,7 +244,10 @@ def generate(prompt, provider=None, format=None):
             provider="Gemini",
             timeout=timeout,
             headers={"x-goog-api-key": api_key},
-            json={"contents": [{"parts": [{"text": prompt}]}]},
+            json={
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": 0},
+            },
         )
         candidates = payload.get("candidates")
         if not isinstance(candidates, list) or not candidates or not isinstance(candidates[0], dict):
@@ -131,6 +261,8 @@ def generate(prompt, provider=None, format=None):
             for part in parts
             if isinstance(part, dict) and isinstance(part.get("text"), str)
         )
+        if _captured is not None:
+            _captured["raw_output"] = text
         return _nonempty_text(text, "Gemini")
 
     raise ValueError("LLM_PROVIDER must be 'ollama', 'claude', or 'gemini'.")

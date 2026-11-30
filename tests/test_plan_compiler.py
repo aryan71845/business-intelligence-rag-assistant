@@ -273,6 +273,18 @@ class TestPlanCompilerAdditional(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "at least one metric"):
             compile_query_plan(plan)
+    def test_listing_query_compiles_without_metrics(self):
+        plan = self.base_plan()
+        plan["query_type"] = "listing"
+        plan["metrics"] = []
+        plan["dimensions"] = ["city"]
+
+        sql, params = compile_query_plan(plan)
+
+        self.assertTrue(sql.upper().startswith("SELECT "))
+        self.assertNotIn("SELECT DISTINCT", sql.upper())
+        self.assertIn("city", sql.lower())
+        self.assertNotIn("GROUP BY", sql.upper())
 
     def test_non_object_filter_is_rejected(self):
         plan = self.base_plan()
@@ -321,6 +333,102 @@ class TestPlanCompilerAdditional(unittest.TestCase):
         sql, params = compile_query_plan(plan)
 
         self.assertIn("Completed", params)
+
+    def make_numeric_catalog(self):
+        catalog = deepcopy(get_catalog())
+
+        catalog["filters"]["revenue"] = {
+            "table": "orders",
+            "column": "revenue",
+            "type": "number",
+            "operators": ["eq", "gt", "gte", "lt", "lte"],
+        }
+
+        return catalog
+
+    def test_numeric_greater_than_filter_compiles(self):
+        plan = self.base_plan()
+        plan["filters"] = [{
+            "field": "revenue",
+            "operator": "gt",
+            "value": "100000",
+        }]
+
+        sql, params = compile_query_plan(
+            plan, catalog=self.make_numeric_catalog()
+        )
+
+        self.assertIn("o.revenue >", sql)
+        self.assertEqual(params, [100000.0])
+
+    def test_numeric_less_than_filter_compiles(self):
+        plan = self.base_plan()
+        plan["filters"] = [{
+            "field": "revenue",
+            "operator": "lt",
+            "value": "80000",
+        }]
+
+        sql, params = compile_query_plan(
+            plan, catalog=self.make_numeric_catalog()
+        )
+
+        self.assertIn("o.revenue <", sql)
+        self.assertEqual(params, [80000.0])
+
+    def test_numeric_greater_than_or_equal_filter_compiles(self):
+        plan = self.base_plan()
+        plan["filters"] = [{
+            "field": "revenue",
+            "operator": "gte",
+            "value": "120000",
+        }]
+
+        sql, params = compile_query_plan(
+            plan, catalog=self.make_numeric_catalog()
+        )
+
+        self.assertIn("o.revenue >=", sql)
+        self.assertEqual(params, [120000.0])
+
+    def test_numeric_equal_filter_compiles(self):
+        plan = self.base_plan()
+        plan["filters"] = [{
+            "field": "revenue",
+            "operator": "eq",
+            "value": "90000",
+        }]
+
+        sql, params = compile_query_plan(
+            plan, catalog=self.make_numeric_catalog()
+        )
+
+        self.assertIn("o.revenue =", sql)
+        self.assertEqual(params, [90000.0])
+
+    def test_numeric_range_filters_compile(self):
+        plan = self.base_plan()
+        plan["filters"] = [
+            {
+                "field": "revenue",
+                "operator": "gte",
+                "value": "50000",
+            },
+            {
+                "field": "revenue",
+                "operator": "lte",
+                "value": "100000",
+            },
+        ]
+
+        sql, params = compile_query_plan(
+            plan, catalog=self.make_numeric_catalog()
+        )
+
+        self.assertIn("o.revenue >=", sql)
+        self.assertIn("o.revenue <=", sql)
+        self.assertIn("AND", sql)
+        self.assertEqual(params, [50000.0, 100000.0])
 
     def test_non_object_period_is_rejected(self):
         plan = self.base_plan()
@@ -530,6 +638,123 @@ class TestSemanticCompilerIntegration(unittest.TestCase):
         )
 
         self.assertIn("SUM(", sql)
+
+class TestCatalogEntityCountCompilation(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        from catalog.catalog_loader import load_catalog
+        cls.catalog = load_catalog("catalog/hr_analytics.json")
+
+    def _plan(self, metric, dimensions=None, having=None):
+        return {
+            "query_type": "aggregation",
+            "metrics": [metric],
+            "filters": [],
+            "dimensions": dimensions or [],
+            "periods": [],
+            "order_by": [],
+            "limit": None,
+            **({"having": having} if having else {}),
+        }
+
+    def test_ungrouped_department_count_uses_catalog_primary_key(self):
+        sql, params = compile_query_plan(
+            self._plan("count_departments"), catalog=self.catalog
+        )
+        self.assertIn("COUNT(DISTINCT", sql)
+        self.assertIn("department_id", sql)
+        self.assertNotIn("GROUP BY", sql)
+
+    def test_review_count_groups_and_applies_threshold(self):
+        sql, params = compile_query_plan(
+            self._plan(
+                "review_count",
+                dimensions=["employee_id"],
+                having=[{"metric": "review_count", "operator": "gt", "value": 1}],
+            ),
+            catalog=self.catalog,
+        )
+        self.assertIn("GROUP BY", sql)
+        self.assertIn("HAVING review_count > ?", sql)
+        self.assertEqual(params, [1])
+
+
+class TestMultiTableListingCompilation(unittest.TestCase):
+
+    def test_hr_listing_selects_requested_fields_without_distinct(self):
+        from catalog.catalog_loader import load_catalog
+        catalog = load_catalog("catalog/hr_analytics.json")
+        plan = {
+            "query_type": "listing",
+            "metrics": [],
+            "filters": [],
+            "dimensions": ["employee_id", "job_title", "department"],
+            "periods": [],
+            "order_by": [],
+            "limit": None,
+        }
+        sql, params = compile_query_plan(plan, catalog=catalog)
+        self.assertTrue(sql.upper().startswith("SELECT "))
+        self.assertNotIn("SELECT DISTINCT", sql.upper())
+        self.assertIn("employee_id", sql)
+        self.assertIn("job_title", sql)
+        self.assertIn("department_name", sql)
+        self.assertIn("JOIN", sql.upper())
+
+
+class TestAggregateThresholdCompilation(unittest.TestCase):
+
+    def test_generic_grouped_metric_threshold_uses_having(self):
+        catalog = {
+            "dataset_id": "generic_accounts",
+            "tables": {
+                "accounts": {
+                    "alias": "a",
+                    "primary_key": "account_id",
+                    "columns": {
+                        "account_id": "integer",
+                        "balance": "number",
+                        "region": "string",
+                    },
+                },
+            },
+            "joins": [],
+            "metrics": {
+                "average_balance": {
+                    "aggregation": "avg", "table": "accounts", "column": "balance",
+                },
+            },
+            "dimensions": {
+                "region": {"table": "accounts", "column": "region", "type": "string"},
+            },
+            "filters": {
+                "balance": {
+                    "table": "accounts", "column": "balance", "type": "number",
+                    "operators": ["gt", "gte", "lt", "lte", "eq"],
+                },
+            },
+            "default_settings": {
+                "root_table": "accounts", "default_limit": 100,
+                "max_limit": 1000, "read_only": True,
+            },
+        }
+        plan = {
+            "query_type": "aggregation",
+            "metrics": ["average_balance"],
+            "filters": [],
+            "dimensions": ["region"],
+            "periods": [],
+            "order_by": [],
+            "limit": None,
+            "having": [{"metric": "average_balance", "operator": "gt", "value": 100000}],
+        }
+        sql, params = compile_query_plan(plan, catalog=catalog)
+        self.assertIn("GROUP BY", sql)
+        self.assertIn("HAVING average_balance > ?", sql)
+        self.assertNotIn("WHERE", sql)
+        self.assertEqual(params, [100000])
+
 
 if __name__ == "__main__":
     unittest.main()

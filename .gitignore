@@ -14,3 +14,10 @@ data/uploaded_datasets/
 
 # Generated Python artifacts
 *.pyc
+# Runtime logs
+logs/
+
+# Local backup files
+*_backup.py
+
+# Generated RAG chunks
