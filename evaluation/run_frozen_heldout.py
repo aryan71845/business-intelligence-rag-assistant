@@ -328,6 +328,43 @@ def _evaluate_question(item: dict, result, exc: Exception | None = None) -> tupl
 
     return "ERROR", f"Unknown expected_behavior: {behavior!r}"
 
+def _evaluation_failure_stage(
+    item: dict,
+    result,
+    exc: Exception | None,
+    status: str,
+) -> str | None:
+    """Classify why the benchmark evaluation failed."""
+    if status in ("PASS", "DRY_RUN"):
+        return None
+
+    if exc is not None:
+        if isinstance(exc, AssertionError):
+            return "oracle_validation"
+        return "execution_error"
+
+    behavior = item["expected_behavior"]
+
+    if behavior == "answer":
+        if getattr(result, "route", None) != "SQL":
+            return "routing"
+        pipeline_stage = getattr(result, "failure_stage", None)
+        if pipeline_stage:
+            return pipeline_stage
+
+        if getattr(result, "sql", None) is None:
+            return "plan_generation"
+        if getattr(result, "rows", None) is None:
+            return "sql_execution"
+        return "result_mismatch"
+
+    if behavior == "clarify":
+        return "clarification"
+
+    if behavior == "decline":
+        return "decline"
+
+    return "benchmark_definition"
 
 def _oracle_check(item: dict, database_path: Path) -> bool:
     if item["expected_behavior"] != "answer":
@@ -431,7 +468,13 @@ def run(provider: str, selected_dataset: str | None = None, dry_run: bool = Fals
                 "expected_behavior": item["expected_behavior"],
                 "status": status,
                 "details": details,
-                "failure_stage": getattr(result, "failure_stage", None),
+                "pipeline_failure_stage": getattr(result, "failure_stage", None),
+                "evaluation_failure_stage": _evaluation_failure_stage(
+                    item=item,
+                    result=result,
+                    exc=exc,
+                    status=status,
+                ),
                 "route": getattr(result, "route", None),
                 "sql_method": getattr(result, "sql_method", None),
                 "plan": getattr(result, "plan", None),
