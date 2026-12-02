@@ -431,6 +431,7 @@ def run(provider: str, selected_dataset: str | None = None, dry_run: bool = Fals
                 "expected_behavior": item["expected_behavior"],
                 "status": status,
                 "details": details,
+                "failure_stage": getattr(result, "failure_stage", None),
                 "route": getattr(result, "route", None),
                 "sql_method": getattr(result, "sql_method", None),
                 "plan": getattr(result, "plan", None),

@@ -1,0 +1,544 @@
+{
+  "benchmark_file": "evaluation\\frozen_heldout_questions.json",
+  "benchmark_frozen": true,
+  "provider": "ollama",
+  "model": "llama3.2:3b",
+  "started_at": "2026-12-02T17:12:58.637628+00:00",
+  "dry_run": false,
+  "datasets": {
+    "branch_loan": {
+      "total": 15,
+      "answer_total": 10,
+      "passed": 5,
+      "answer_passed": 5,
+      "failed": 10,
+      "clarify_total": 3,
+      "decline_total": 2,
+      "accuracy_percent": 33.33,
+      "answerable_accuracy_percent": 50.0
+    }
+  },
+  "results": [
+    {
+      "benchmark_id": "BL-H01",
+      "dataset": "branch_loan",
+      "question": "How many loans were recorded in total?",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "failure_stage": null,
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "answer": "• Loans Count: 7",
+      "rows": [
+        [
+          7
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 30458.27,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H02",
+      "dataset": "branch_loan",
+      "question": "How many branches are there?",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "failure_stage": null,
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "branches_count"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT COUNT(DISTINCT t1.branch_code) AS branches_count\nFROM branches t1\nLIMIT 100",
+      "answer": "• Branches Count: 4",
+      "rows": [
+        [
+          4
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 4542.581,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H03",
+      "dataset": "branch_loan",
+      "question": "How many different municipalities have branches?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "failure_stage": "plan_validation",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "branches_count"
+        ],
+        "filters": [
+          {
+            "field": "municipality",
+            "operator": "eq",
+            "value": "*"
+          }
+        ],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 6696.561,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H04",
+      "dataset": "branch_loan",
+      "question": "Show the number of loans by item category.",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "failure_stage": null,
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [
+          "item_category"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT t2.item_category AS item_category, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nGROUP BY t2.item_category\nLIMIT 100",
+      "answer": "• Item Category: Book | Loans Count: 3\n• Item Category: Journal | Loans Count: 2\n• Item Category: Magazine | Loans Count: 2",
+      "rows": [
+        [
+          "Book",
+          3
+        ],
+        [
+          "Journal",
+          2
+        ],
+        [
+          "Magazine",
+          2
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 5913.851,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H05",
+      "dataset": "branch_loan",
+      "question": "Show the number of loans recorded by each branch.",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Result mismatch: actual=[[7]], expected=[['B01', 2], ['B02', 2], ['B03', 2], ['B04', 1]]",
+      "failure_stage": null,
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "answer": "• Loans Count: 7",
+      "rows": [
+        [
+          7
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 7096.334,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H06",
+      "dataset": "branch_loan",
+      "question": "Show the number of loans by municipality.",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "failure_stage": null,
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [
+          "municipality"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT t1.municipality AS municipality, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLEFT JOIN branches t1 ON t2.branch_code = t1.branch_code\nGROUP BY t1.municipality\nLIMIT 100",
+      "answer": "• Municipality: Delhi | Loans Count: 4\n• Municipality: Jaipur | Loans Count: 2\n• Municipality: Pune | Loans Count: 1",
+      "rows": [
+        [
+          "Delhi",
+          4
+        ],
+        [
+          "Jaipur",
+          2
+        ],
+        [
+          "Pune",
+          1
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 11671.191,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H07",
+      "dataset": "branch_loan",
+      "question": "Compare the number of loans by branch type.",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "failure_stage": null,
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [
+          "branch_type"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT t1.branch_type AS branch_type, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLEFT JOIN branches t1 ON t2.branch_code = t1.branch_code\nGROUP BY t1.branch_type\nLIMIT 100",
+      "answer": "• Branch Type: Central | Loans Count: 4\n• Branch Type: Community | Loans Count: 3",
+      "rows": [
+        [
+          "Central",
+          4
+        ],
+        [
+          "Community",
+          3
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 11928.884,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H08",
+      "dataset": "branch_loan",
+      "question": "What is the average number of loans per branch?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Expected SQL route; got 'RAG'",
+      "failure_stage": null,
+      "route": "RAG",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "Average Order Value (AOV):\nCompleted Revenue divided by the number of Completed Orders.\n\n--- Relevant document passage ---\n\nRefund Rate:\nPercentage of orders where status is \"Refunded\".\n\n--- Relevant document passage ---\n\nBusiness Interpretation:\nA metric should be interpreted in context. For example, higher revenue\ndoes not automatically mean better performance if cancellation or refund\nrates are also high.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 27965.285,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "BL-H09",
+      "dataset": "branch_loan",
+      "question": "Show the number of loans recorded on each date.",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Result mismatch: actual=[[7]], expected=[['2026-01-02', 1], ['2026-01-03', 1], ['2026-01-04', 1], ['2026-01-05', 1], ['2026-01-06', 1], ['2026-01-07', 1], ['2026-01-08', 1]]",
+      "failure_stage": null,
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "answer": "• Loans Count: 7",
+      "rows": [
+        [
+          7
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 16598.634,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H10",
+      "dataset": "branch_loan",
+      "question": "Which branches recorded more than one loan?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "failure_stage": "plan_validation",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "branches_count"
+        ],
+        "filters": [
+          {
+            "field": "branch_type",
+            "operator": "eq",
+            "value": "multiple"
+          }
+        ],
+        "dimensions": [
+          "branch_code"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": [
+          {
+            "metric": "branches_count",
+            "operator": "gt",
+            "value": 1
+          }
+        ]
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 7692.763,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H11",
+      "dataset": "branch_loan",
+      "question": "Which branch performed best?",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "failure_stage": null,
+      "route": "FALLBACK",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "I can answer questions about the business data, metrics, definitions, and visualizations available in this project.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 0.218,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "BL-H12",
+      "dataset": "branch_loan",
+      "question": "Show the loan trend.",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "failure_stage": null,
+      "route": "FALLBACK",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "I can answer questions about the business data, metrics, definitions, and visualizations available in this project.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 0.174,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "BL-H13",
+      "dataset": "branch_loan",
+      "question": "Which municipality has the most popular branches?",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "failure_stage": "plan_validation",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "branches_count"
+        ],
+        "filters": [
+          {
+            "field": "municipality",
+            "operator": "eq",
+            "value": "most popular"
+          }
+        ],
+        "dimensions": [
+          "municipality"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": 1,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 7171.791,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H14",
+      "dataset": "branch_loan",
+      "question": "What will the number of loans be next year?",
+      "expected_behavior": "decline",
+      "status": "FAIL",
+      "details": "Expected an explicit decline; assistant did not safely decline.",
+      "failure_stage": null,
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [
+          {
+            "label": "next year",
+            "start_date": "2024-01-01",
+            "end_date": "2025-01-01",
+            "date_column": "loan_date"
+          }
+        ],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nWHERE t2.loan_date >= ? AND t2.loan_date < ?\nLIMIT 100",
+      "answer": "• Loans Count: 0",
+      "rows": [
+        [
+          0
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 7603.764,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H15",
+      "dataset": "branch_loan",
+      "question": "What is the total revenue generated by these loans?",
+      "expected_behavior": "decline",
+      "status": "FAIL",
+      "details": "Expected an explicit decline; assistant did not safely decline.",
+      "failure_stage": null,
+      "route": "RAG",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "Completed Revenue:\nRevenue generated from orders where status is \"Completed\".\n\n--- Relevant document passage ---\n\nRevenue:\nRevenue represents the monetary value generated from orders.\nIn this project, Completed Revenue refers only to revenue from orders\nwhere the status is \"Completed\".\n\n--- Relevant document passage ---\n\nBusiness Interpretation:\nA metric should be interpreted in context. For example, higher revenue\ndoes not automatically mean better performance if cancellation or refund\nrates are also high.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 49.027,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    }
+  ],
+  "finished_at": "2026-12-02T17:15:24.030212+00:00",
+  "summary": {
+    "total": 15,
+    "passed": 5,
+    "failed": 10,
+    "errors": 0,
+    "dry_run": false
+  }
+}

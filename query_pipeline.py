@@ -40,6 +40,7 @@ class QueryResult:
     sql_method: str | None = None
     plan: dict[str, Any] | None = None
     clarification_requests: list[dict[str, Any]] | None = None
+    failure_stage: str | None = None
 
     def to_dict(self):
         return asdict(self)
@@ -381,6 +382,7 @@ def analyze_question(
             answer="I can only answer business-analysis questions. Database modification and instruction-manipulation requests are not supported.",
         )
 
+    failure_stage = "routing"
     route = route_question(question, catalog=catalog)
 
     if route == "FALLBACK":
@@ -469,6 +471,7 @@ def analyze_question(
     if not sql:
         sql_method = "structured_plan"
         try:
+            failure_stage = "plan_generation"
             prompt = build_query_plan_prompt(question, catalog=catalog)
 
             provider_name = (
@@ -484,6 +487,8 @@ def analyze_question(
                     else None
                 ),
             )
+
+            failure_stage = "plan_validation"
 
             try:
                 plan = json.loads(raw_plan)
@@ -515,6 +520,7 @@ def analyze_question(
                     sql_method="structured_plan",
                 )
 
+            failure_stage = "compile"
             sql, params = compile_query_plan(plan, catalog=catalog)
             sql_method = "structured_plan"
 
@@ -530,7 +536,10 @@ def analyze_question(
                 ),
                 plan=plan,
                 sql_method=sql_method,
+                failure_stage=failure_stage,
             )
+
+    failure_stage = "sql_execution"
 
     try:
         columns, raw_rows = execute(
@@ -546,8 +555,15 @@ def analyze_question(
                     "Try a narrower question or a shorter time period."),
             sql_method=sql_method,
             plan=plan,
+            failure_stage=failure_stage,
         )
     rows = [list(row) for row in raw_rows]
+
+    if not rows:
+        failure_stage = "empty_result"
+    else:
+        failure_stage = None
+
     answer = format_answer(question, columns, rows)
     insight = generate_business_insight(columns, rows)
 
@@ -568,6 +584,7 @@ def analyze_question(
         rows=rows,
         insight=insight,
         chart_spec=_chart_spec(columns, question, rows),
+        failure_stage=failure_stage,
         sql_method=sql_method,
         plan=plan,
     )
