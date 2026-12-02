@@ -12,6 +12,7 @@
       "description": "Customer information",
       "alias": "c",
       "primary_key": "customer_id",
+      "label_dimension": "customer",
       "columns": {
         "customer_id": "integer",
         "customer_name": "string",
@@ -161,7 +162,8 @@
     "segment": {
       "table": "customers",
       "column": "segment",
-      "type": "string"
+      "type": "string",
+      "aliases": ["customer segment"]
     },
     "customer": {
       "table": "customers",
@@ -181,7 +183,8 @@
     "quarter": {
       "table": "orders",
       "column": "order_date",
-      "transform": "quarter"
+      "transform": "quarter",
+      "aliases": ["quarterly"]
     }
   },
   "filters": {

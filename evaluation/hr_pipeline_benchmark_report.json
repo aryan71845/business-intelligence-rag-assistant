@@ -1,9 +1,9 @@
 {
     "dataset": "hr_analytics",
     "total_questions": 25,
-    "passed": 18,
-    "failed": 7,
-    "accuracy_percent": 72.0,
+    "passed": 14,
+    "failed": 11,
+    "accuracy_percent": 56.0,
     "results": [
         {
             "id": "HR01",
@@ -173,13 +173,13 @@
         {
             "id": "HR16",
             "question": "How many employees were hired in each year?",
-            "status": "PASS",
+            "status": "FAIL",
             "route": "SQL",
-            "sql": "SELECT SUBSTR(e.hire_date, 1, 4) AS hire_year, COUNT(DISTINCT e.employee_id) AS employee_count\nFROM employees e\nGROUP BY SUBSTR(e.hire_date, 1, 4)\nLIMIT 1000",
-            "sql_method": "structured_plan",
+            "sql": null,
+            "sql_method": null,
             "expected_row_count": 7,
-            "actual_row_count": 7,
-            "details": "Matched"
+            "actual_row_count": 0,
+            "details": "Pipeline returned no result rows."
         },
         {
             "id": "HR17",
@@ -195,24 +195,24 @@
         {
             "id": "HR18",
             "question": "How many performance reviews were conducted in each year?",
-            "status": "PASS",
+            "status": "FAIL",
             "route": "SQL",
-            "sql": "SELECT SUBSTR(pr.review_date, 1, 4) AS review_year, COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nGROUP BY SUBSTR(pr.review_date, 1, 4)\nLIMIT 1000",
-            "sql_method": "structured_plan",
+            "sql": null,
+            "sql_method": null,
             "expected_row_count": 2,
-            "actual_row_count": 2,
-            "details": "Matched"
+            "actual_row_count": 0,
+            "details": "Pipeline returned no result rows."
         },
         {
             "id": "HR19",
             "question": "What was the average attendance rate for each month?",
-            "status": "PASS",
+            "status": "FAIL",
             "route": "SQL",
-            "sql": "SELECT SUBSTR(a.period_month, 1, 7) AS attendance_month, AVG(a.attendance_rate) AS average_attendance_rate\nFROM attendance_monthly a\nGROUP BY SUBSTR(a.period_month, 1, 7)\nLIMIT 1000",
-            "sql_method": "structured_plan",
+            "sql": null,
+            "sql_method": null,
             "expected_row_count": 24,
-            "actual_row_count": 24,
-            "details": "Matched"
+            "actual_row_count": 0,
+            "details": "Pipeline returned no result rows."
         },
         {
             "id": "HR20",
@@ -272,13 +272,13 @@
         {
             "id": "HR25",
             "question": "Which employees have received more than one performance review?",
-            "status": "PASS",
+            "status": "FAIL",
             "route": "SQL",
-            "sql": "SELECT e.employee_id AS employee_id, COUNT(pr.review_id) AS review_count\nFROM employees e\nINNER JOIN departments d ON e.department_id = d.department_id\nLEFT JOIN performance_reviews pr ON e.employee_id = pr.employee_id\nGROUP BY e.employee_id\nHAVING review_count > ?\nLIMIT 1000",
-            "sql_method": "structured_plan",
+            "sql": null,
+            "sql_method": null,
             "expected_row_count": 527,
-            "actual_row_count": 527,
-            "details": "Matched"
+            "actual_row_count": 0,
+            "details": "Pipeline returned no result rows."
         }
     ]
 }

@@ -45,6 +45,74 @@ class TestQueryPlanValidation(unittest.TestCase):
             result["dimensions"],
             ["employee_id", "job_title", "department_name"],
         )
+    def test_generic_listing_filter_dimension_is_not_returned(self):
+        catalog = {
+            "dataset_id": "customer_test",
+            "tables": {
+                "customers": {
+                    "primary_key": "customer_id",
+                    "columns": {
+                        "customer_id": "integer",
+                        "membership_level": "string",
+                    },
+                },
+            },
+            "metrics": {},
+            "dimensions": {
+                "customer_id": {
+                    "table": "customers",
+                    "column": "customer_id",
+                },
+                "membership_level": {
+                    "table": "customers",
+                    "column": "membership_level",
+                },
+            },
+            "filters": {
+                "membership_level": {
+                    "table": "customers",
+                    "column": "membership_level",
+                    "operators": ["eq"],
+                    "allowed_values": ["Gold", "Silver", "Bronze"],
+                },
+            },
+            "date_columns": {},
+        }
+
+        question = "List customers with membership level Gold."
+
+        plan = {
+            "query_type": "listing",
+            "metrics": [],
+            "filters": [
+                {
+                    "field": "membership_level",
+                    "operator": "eq",
+                    "value": "Gold",
+                },
+            ],
+            "dimensions": [],
+            "periods": [],
+            "order_by": [],
+            "limit": 100,
+        }
+
+        result = validate_query_plan(
+            question,
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertIn("customer_id", result["dimensions"])
+        self.assertNotIn("membership_level", result["dimensions"])
+        self.assertIn(
+            {
+                "field": "membership_level",
+                "operator": "eq",
+                "value": "Gold",
+            },
+            result["filters"],
+        )
     def test_grouping_by_segment_rejects_invented_filter(self):
         question = "Show refunded orders by customer segment in 2025."
 
@@ -170,6 +238,67 @@ class TestQueryPlanValidation(unittest.TestCase):
         result = validate_query_plan(question, plan)
 
         self.assertIn("quarter", result["dimensions"])
+
+    def test_retail_date_grouping_uses_default_date_column(self):
+        from catalog.catalog_loader import load_catalog
+
+        retail = load_catalog("catalog/sample_dataset.json")
+
+        test_cases = [
+            ("year", "year"),
+            ("month", "month"),
+            ("quarter", "quarter"),
+        ]
+
+        for period, expected_dimension in test_cases:
+            with self.subTest(period=period):
+                result = validate_query_plan(
+                    f"Show completed revenue by {period}.",
+                    {
+                        "query_type": "aggregation",
+                        "metrics": ["completed_revenue"],
+                        "filters": [],
+                        "dimensions": [],
+                        "periods": [],
+                        "order_by": [],
+                        "limit": None,
+                    },
+                    catalog=retail,
+                )
+
+                self.assertIn(
+                    expected_dimension,
+                    result["dimensions"],
+                )
+
+    def test_date_grouping_uses_the_date_role_attached_to_the_requested_period(self):
+        from catalog.catalog_loader import load_catalog
+
+        catalog = load_catalog("catalog/hr_analytics.json")
+
+        question = (
+            "Show performance reviews by year "
+            "for employees hired in 2024."
+        )
+
+        plan = {
+            "query_type": "aggregation",
+            "metrics": ["review_count"],
+            "filters": [],
+            "dimensions": [],
+            "periods": [],
+            "order_by": [],
+            "limit": None
+        }
+
+        result = validate_query_plan(
+            question,
+            plan,
+            catalog=catalog
+        )
+
+        self.assertIn("review_year", result["dimensions"])
+        self.assertNotIn("hire_year", result["dimensions"])
 
     def test_invented_city_filter_is_rejected(self):
         question = "Show cancellation rate by city."
@@ -773,6 +902,66 @@ class TestGroupedNumericMetricPlanning(unittest.TestCase):
         self.assertEqual(result["metrics"], ["average_salary"])
         self.assertEqual(result["dimensions"], ["department"])
 
+        def test_hr_average_salary_metric_is_selected(self):
+            from catalog.catalog_loader import load_catalog
+
+        hr = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "What is the average salary?",
+            {
+                "query_type": "aggregation",
+                "metrics": [],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=hr,
+        )
+
+        self.assertEqual(result["metrics"], ["average_salary"])
+
+    def test_hr_total_salary_expenditure_metric_is_selected(self):
+        from catalog.catalog_loader import load_catalog
+
+        hr = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "What is the total salary expenditure?",
+            {
+                "query_type": "aggregation",
+                "metrics": [],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=hr,
+        )
+
+        self.assertEqual(result["metrics"], ["salary_expenditure"])
+
+    def test_hr_average_attendance_rate_metric_is_selected(self):
+        from catalog.catalog_loader import load_catalog
+
+        hr = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "What is the average attendance rate?",
+            {
+                "query_type": "aggregation",
+                "metrics": [],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=hr,
+        )
+
+        self.assertEqual(result["metrics"], ["average_attendance_rate"])
+
     def test_hr_department_average_threshold_uses_having(self):
         from catalog.catalog_loader import load_catalog
         hr = load_catalog("catalog/hr_analytics.json")
@@ -1034,6 +1223,150 @@ class TestGroupingPlaceholderFilterValidation(unittest.TestCase):
         self.assertEqual(result["filters"], [{
             "field": "region", "operator": "eq", "value": "East",
         }])
+
+
+    def test_multiple_date_columns_are_resolved_from_question_context(self):
+        catalog = {
+            "dataset_id": "multi_date_test",
+            "tables": {
+                "orders": {"columns": {"order_date": "date"}},
+                "shipments": {"columns": {"ship_date": "date"}},
+            },
+            "metrics": {
+                "total_orders": {
+                    "aggregation": "count",
+                    "table": "orders",
+                    "column": "order_id",
+                }
+            },
+            "dimensions": {
+                "order_date_year": {
+                    "table": "orders",
+                    "column": "order_date",
+                    "transform": "year",
+                },
+                "ship_date_year": {
+                    "table": "shipments",
+                    "column": "ship_date",
+                    "transform": "year",
+                },
+            },
+            "filters": {},
+            "date_columns": {},
+            "default_settings": {
+                "default_date_column": None,
+            },
+        }
+
+        test_cases = [
+            ("Show orders by year.", "order_date_year"),
+            ("Show shipments by year.", "ship_date_year"),
+        ]
+
+        for question, expected_dimension in test_cases:
+            with self.subTest(question=question):
+                plan = {
+                    "query_type": "aggregation",
+                    "metrics": ["total_orders"],
+                    "filters": [],
+                    "dimensions": [],
+                    "periods": [],
+                    "order_by": [],
+                    "limit": None,
+                }
+
+                result = validate_query_plan(
+                    question,
+                    plan,
+                    catalog=catalog,
+                )
+
+                self.assertIn(
+                    expected_dimension,
+                    result["dimensions"],
+                )
+
+        ambiguous_result = validate_query_plan(
+            "Show revenue by year.",
+            {
+                "query_type": "aggregation",
+                "metrics": ["total_orders"],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=catalog,
+        )
+
+        self.assertNotIn("order_date_year", ambiguous_result["dimensions"])
+        self.assertNotIn("ship_date_year", ambiguous_result["dimensions"])
+
+    def test_date_filter_uses_the_date_column_resolved_from_question_context(self):
+        catalog = {
+            "dataset_id": "multi_date_test",
+            "tables": {
+                "orders": {"columns": {"order_date": "date"}},
+                "shipments": {"columns": {"ship_date": "date"}},
+            },
+            "metrics": {
+                "total_orders": {
+                    "aggregation": "count",
+                    "table": "orders",
+                    "column": "order_id",
+                }
+            },
+            "dimensions": {
+                "order_date_year": {
+                    "table": "orders",
+                    "column": "order_date",
+                    "transform": "year",
+                },
+                "ship_date_year": {
+                    "table": "shipments",
+                    "column": "ship_date",
+                    "transform": "year",
+                },
+            },
+            "filters": {},
+            "date_columns": {},
+            "default_settings": {
+                "default_date_column": None,
+            },
+        }
+
+        test_cases = [
+            ("Show orders in 2024.", "order_date"),
+            ("Show shipments in 2024.", "ship_date"),
+        ]
+
+        for question, expected_column in test_cases:
+            with self.subTest(question=question):
+                plan = {
+                    "query_type": "aggregation",
+                    "metrics": ["total_orders"],
+                    "filters": [],
+                    "dimensions": [],
+                    "periods": [{
+                        "label": "2024",
+                        "start_date": "2024-01-01",
+                        "end_date": "2025-01-01",
+                    }],
+                    "order_by": [],
+                    "limit": None,
+                }
+
+                result = validate_query_plan(
+                    question,
+                    plan,
+                    catalog=catalog,
+                )
+
+                self.assertEqual(
+                    result["periods"][0].get("date_column"),
+                    expected_column,
+                )
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,10 +23,11 @@
         "salary": "number"
       }
     },
-    "departments": {
-      "description": "Department information",
-      "alias": "d",
-      "primary_key": "department_id",
+  "departments": {
+    "description": "Department information",
+    "alias": "d",
+    "primary_key": "department_id",
+    "label_dimension": "department",
       "columns": {
         "department_id": "integer",
         "department_name": "string",

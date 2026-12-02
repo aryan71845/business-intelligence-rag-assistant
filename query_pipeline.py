@@ -447,6 +447,7 @@ def analyze_question(
     sql = None
     params = ()
     sql_method = "rules"
+    plan = None
 
     if _supports_legacy_sql(catalog):
         known_sql_result = build_known_sql(question, return_params=True)
@@ -466,6 +467,7 @@ def analyze_question(
                 params = ()
 
     if not sql:
+        sql_method = "structured_plan"
         try:
             prompt = build_query_plan_prompt(question, catalog=catalog)
 
@@ -526,6 +528,8 @@ def analyze_question(
                     "I couldn't safely build a query for that question. "
                     "Try rephrasing it with a clear metric and time period."
                 ),
+                plan=plan,
+                sql_method=sql_method,
             )
 
     try:
@@ -541,6 +545,7 @@ def analyze_question(
             answer=("I couldn't safely run that analysis. "
                     "Try a narrower question or a shorter time period."),
             sql_method=sql_method,
+            plan=plan,
         )
     rows = [list(row) for row in raw_rows]
     answer = format_answer(question, columns, rows)
@@ -564,6 +569,7 @@ def analyze_question(
         insight=insight,
         chart_spec=_chart_spec(columns, question, rows),
         sql_method=sql_method,
+        plan=plan,
     )
 
 

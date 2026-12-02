@@ -678,8 +678,59 @@ class TestCatalogEntityCountCompilation(unittest.TestCase):
         self.assertIn("GROUP BY", sql)
         self.assertIn("HAVING review_count > ?", sql)
         self.assertEqual(params, [1])
+    def test_date_filter_uses_explicit_date_column_and_its_table(self):
+        plan = self._plan("review_count")
 
+        plan["periods"] = [{
+            "label": "2024",
+            "start_date": "2024-01-01",
+            "end_date": "2025-01-01",
+            "date_column": "review_date",
+        }]
 
+        sql, params = compile_query_plan(
+            plan,
+            catalog=self.catalog,
+        )
+
+        review_alias = self.catalog["tables"][
+            "performance_reviews"
+        ]["alias"]
+
+        self.assertIn(
+            f"{review_alias}.review_date >= ?",
+            sql,
+        )
+        self.assertIn(
+            f"{review_alias}.review_date < ?",
+            sql,
+        )
+        self.assertIn("performance_reviews", sql)
+        self.assertEqual(
+            params,
+            ["2024-01-01", "2025-01-01"],
+        )
+    def test_explicit_date_column_works_without_default_date_column(self):
+        catalog = deepcopy(self.catalog)
+        catalog["default_settings"]["default_date_column"] = None
+
+        plan = self._plan("review_count")
+        plan["periods"] = [{
+            "label": "2024",
+            "start_date": "2024-01-01",
+            "end_date": "2025-01-01",
+            "date_column": "review_date",
+        }]
+
+        sql, params = compile_query_plan(plan, catalog=catalog)
+
+        self.assertIn("review_date >=", sql)
+        self.assertIn("review_date <", sql)
+        self.assertIn("performance_reviews", sql)
+        self.assertEqual(
+            params,
+            ["2024-01-01", "2025-01-01"],
+        )
 class TestMultiTableListingCompilation(unittest.TestCase):
 
     def test_hr_listing_selects_requested_fields_without_distinct(self):

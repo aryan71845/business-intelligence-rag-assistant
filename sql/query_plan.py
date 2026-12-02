@@ -286,12 +286,11 @@ EXTRACTION RULES:
 3. Identify the requested operation: count, sum, average,
    minimum, maximum, listing, comparison, or ranking.
 
-4. Every query plan MUST contain at least one valid metric.
-   For count questions, select the appropriate COUNT metric
-   available in the catalog.
+4. Every aggregation query MUST contain at least one valid
+   metric. For count questions, select the appropriate
+   COUNT metric available in the catalog.
 
-5. For listing questions, select an available COUNT metric
-   or another valid metric required by the compiler.
+5. Listing queries MUST NOT contain aggregation metrics.
    Include every requested listing dimension.
 
 6. Extract every explicitly requested grouping dimension.
@@ -375,11 +374,7 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
     # Detect grouping requests from all catalog dimensions.
     requested_groupings = set()
 
-    grouping_aliases = {
-        "segment": [r"customer\s+segment"],
-        "quarter": [r"quarterly"],
-        "department_name": [r"department"],
-    }
+    # Grouping aliases are supplied by the active dataset catalog.
 
     for dimension in available_dimensions:
         dimension_text = dimension.replace("_", " ").lower()
@@ -405,8 +400,15 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
         ):
             requested_groupings.add(dimension)
 
-        for alias in grouping_aliases.get(dimension, []):
-            if re.search(rf"\b{alias}\b", question_normalised):
+        for alias in available_dimensions[dimension].get("aliases", []):
+            alias_text = re.sub(
+                r"[^a-z0-9]+", " ", alias.lower()
+            ).strip()
+
+            if alias_text and re.search(
+                rf"\b{re.escape(alias_text)}\b",
+                question_normalised,
+            ):
                 requested_groupings.add(dimension)
 
 
@@ -425,13 +427,34 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
     for table_name, table_definition in catalog.get("tables", {}).items():
         primary_key = table_definition.get("primary_key")
         entity_text = table_name.replace("_", " ").lower()
-        singular = (
-            entity_text[:-3] + "y" if entity_text.endswith("ies")
-            else entity_text[:-1] if entity_text.endswith("s")
-            else entity_text
+
+        entity_names = {
+            entity_text,
+            (
+                entity_text[:-3] + "y" if entity_text.endswith("ies")
+                else entity_text[:-1] if entity_text.endswith("s")
+                else entity_text
+            ),
+        }
+
+        entity_names.update(
+            alias.replace("_", " ").strip().lower()
+            for alias in table_definition.get("entity_aliases", [])
+            if isinstance(alias, str) and alias.strip()
         )
+
+        entity_pattern = (
+            r"\bwhich\s+(?:"
+            + "|".join(
+                re.escape(name)
+                for name in sorted(entity_names, key=len, reverse=True)
+                if name
+            )
+            + r")\b"
+        )
+
         if primary_key in available_dimensions and re.search(
-            rf"\bwhich\s+(?:{re.escape(entity_text)}|{re.escape(singular)})\b",
+            entity_pattern,
             question_normalised,
         ):
             entity_dimensions = {
@@ -439,51 +462,121 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
                 for name, definition in available_dimensions.items()
                 if definition.get("table") == table_name
             }
-            label_dimension = next(
-                (
-                    name for name, definition in entity_dimensions.items()
-                    if name.replace("_", " ").lower() == singular
-                    or definition.get("column", "").lower()
-                    in {f"{singular.replace(' ', '_')}_name", f"{singular.replace(' ', '_')}"}
-                ),
-                None,
-            )
+            label_dimension = table_definition.get("label_dimension")
+
+            if label_dimension not in entity_dimensions:
+                label_dimension = None
             requested_groupings.add(label_dimension or primary_key)
 
-    # Resolve generic "by year" requests using the subject of the question.
-    year_requested = bool(re.search(
-        r"\b(by|per|each|every|in each)\s+year\b|\byearly\b",
-        question_normalised,
-    ))
 
-    if year_requested:
-        year_contexts = {
-            "review_year": r"\b(reviews?|performance)\b",
-            "hire_year": r"\b(hired|hire|hiring|recruited|recruitment)\b",
-            "termination_year": r"\b(terminated|termination|terminations?)\b",
-        }
+    # Resolve date groupings using catalog date roles and dimension metadata.
+    requested_period = None
 
-        for dimension, pattern in year_contexts.items():
-            if (
-                dimension in available_dimensions
-                and re.search(pattern, question_normalised)
+    period_patterns = {
+        "year": r"\b(?:by|per|each|every|in each)\s+years?\b|\byearly\b",
+        "month": r"\b(?:by|per|each|every|in each)\s+months?\b|\bmonthly\b",
+        "quarter": r"\b(?:by|per|each|every|in each)\s+quarters?\b|\bquarterly\b",
+    }
+
+    for period, pattern in period_patterns.items():
+        if re.search(pattern, question_normalised):
+            requested_period = period
+            break
+
+    if requested_period:
+        # Select the date role closest to the requested grouping period.
+        date_columns = catalog.get("date_columns", {})
+        matching_date_roles = []
+
+        period_match = re.search(
+            period_patterns[requested_period],
+            question_normalised,
+        )
+
+        role_matches = []
+
+        for date_definition in date_columns.values():
+            keywords = date_definition.get("keywords", [])
+
+            for keyword in keywords:
+                keyword_matches = list(
+                    re.finditer(
+                        rf"\b{re.escape(keyword.lower())}\b",
+                        question_normalised,
+                    )
+                )
+
+                for keyword_match in keyword_matches:
+                    distance = max(
+                        0,
+                        period_match.start() - keyword_match.end(),
+                        keyword_match.start() - period_match.end(),
+                    )
+
+                    role_matches.append(
+                        (distance, date_definition)
+                    )
+
+        if role_matches:
+            nearest_distance = min(
+                distance for distance, _ in role_matches
+            )
+
+            matching_date_roles = [
+                definition
+                for distance, definition in role_matches
+                if distance == nearest_distance
+            ]
+
+        # Resolve date dimensions from table and column names
+        # when the catalog has no explicit date-role metadata.
+        if not matching_date_roles:
+            date_transforms = {"year", "year_month", "quarter"}
+
+            for definition in available_dimensions.values():
+                if definition.get("transform") not in date_transforms:
+                    continue
+
+                table_name = definition.get("table", "")
+                column_name = definition.get("column", "")
+
+                searchable_names = [
+                    table_name.replace("_", " ").lower(),
+                    column_name.replace("_", " ").lower(),
+                ]
+
+                if any(
+                    name and re.search(
+                        rf"\b{re.escape(name)}\b",
+                        question_normalised,
+                    )
+                    for name in searchable_names
+                ):
+                    matching_date_roles.append({
+                        "table": table_name,
+                        "column": column_name,
+                    })
+
+        requested_transforms = {
+            "year": {"year"},
+            "month": {"month", "year_month"},
+            "quarter": {"quarter"},
+        }[requested_period]
+
+        for dimension, definition in available_dimensions.items():
+            if definition.get("transform") not in requested_transforms:
+                continue
+
+            if any(
+                definition.get("column") == date_role.get("column")
+                and (
+                    not date_role.get("table")
+                    or definition.get("table") == date_role.get("table")
+                )
+                for date_role in matching_date_roles
             ):
                 requested_groupings.add(dimension)
-                break
 
-    # Resolve attendance questions grouped by month.
-    if (
-        "attendance_month" in available_dimensions
-        and re.search(
-            r"\b(attendance|absent|absence|present)\b",
-            question_normalised,
-        )
-        and re.search(
-            r"\b(by|per|each|every|in each)\s+months?\b|\bmonthly\b",
-            question_normalised,
-        )
-    ):
-        requested_groupings.add("attendance_month")
     # When a count question compares multiple explicitly mentioned values
     # of the same categorical field, group by its matching catalog dimension
     # instead of applying contradictory equality filters.
@@ -599,17 +692,39 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
                 None,
             )
 
-            # Do not select a dimension that is being used only
-            # as a filter in the question.
-            if (
-                matching_filter
-                and re.search(
-                    r"\b(received|with|having|rated|rating)\b",
-                    question_normalised,
+            # Do not return a dimension when its explicitly mentioned
+            # value is being used as a filter rather than an output field.
+            matching_filter_name = next(
+                (
+                    filter_name
+                    for filter_name, filter_definition
+                    in available_filters.items()
+                    if filter_definition.get("table")
+                    == dimension_definition.get("table")
+                    and filter_definition.get("column")
+                    == dimension_definition.get("column")
+                ),
+                None,
+            )
+
+            if matching_filter_name:
+                filter_value_is_explicit = any(
+                    isinstance(item, dict)
+                    and item.get("field") == matching_filter_name
+                    and isinstance(item.get("value"), str)
+                    and bool(
+                        re.search(
+                            rf"(?<![a-z0-9])"
+                            rf"{re.escape(re.sub(r'[^a-z0-9]+', ' ', item['value'].lower()).strip())}"
+                            rf"(?![a-z0-9])",
+                            question_normalised,
+                        )
+                    )
+                    for item in filters
                 )
-                and dimension == "rating"
-            ):
-                continue
+
+                if filter_value_is_explicit:
+                    continue
 
             requested_listing_dimensions.add(dimension)
 
@@ -618,15 +733,30 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
     if listing_intent:
         for table_name, table_definition in catalog.get("tables", {}).items():
             entity_name = table_name.replace("_", " ").lower()
-            singular_name = (
-                entity_name[:-1]
-                if entity_name.endswith("s")
-                else entity_name
+
+            entity_names = {
+                entity_name,
+                (
+                    entity_name[:-1]
+                    if entity_name.endswith("s")
+                    else entity_name
+                ),
+            }
+
+            entity_names.update(
+                alias.replace("_", " ").strip().lower()
+                for alias in table_definition.get("entity_aliases", [])
+                if isinstance(alias, str) and alias.strip()
             )
 
             entity_pattern = (
-                rf"\b(?:{re.escape(entity_name)}|"
-                rf"{re.escape(singular_name)})\b"
+                r"\b(?:"
+                + "|".join(
+                    re.escape(name)
+                    for name in sorted(entity_names, key=len, reverse=True)
+                    if name
+                )
+                + r")\b"
             )
 
             if re.search(entity_pattern, question_normalised):
@@ -708,6 +838,19 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
             non_null_groupings.add(dimension)
     plan["non_null_dimensions"] = sorted(non_null_groupings)
 
+    # Identify date roles explicitly referenced by the question.
+    matched_date_roles = [
+        date_definition
+        for date_definition in catalog.get("date_columns", {}).values()
+        if any(
+            re.search(
+                rf"\b{re.escape(keyword.lower())}\b",
+                question_normalised,
+            )
+            for keyword in date_definition.get("keywords", [])
+        )
+    ]
+
     # Identify requested metrics using catalog definitions.
     requested_metrics = []
 
@@ -788,28 +931,56 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
         if calculation == "ratio":
             aggregation_requested = field_mentioned
 
-        # "Show employees hired by year" implies an employee count.
-        if (
-            metric_name == "employee_count"
-            and re.search(
-                r"\b(hired|hire|hiring|recruited|recruitment)\b",
-                question_normalised
-            )
-        ):
-            aggregation_requested = True
-
-        # "Show terminations by year" implies a termination count.
-        if (
-            metric_name == "termination_count"
-            and re.search(
-                r"\b(terminated|terminations?)\b",
-                question_normalised
-            )
-        ):
-            aggregation_requested = True
-
         if field_mentioned and aggregation_requested:
             requested_metrics.append(metric_name)
+
+    # Infer a record count from a matched date role only when
+    # the question has not already identified another metric.
+    if not requested_metrics and matched_date_roles and not listing_intent:
+        for date_role in matched_date_roles:
+            role_table = date_role.get("table")
+            role_column = date_role.get("column")
+
+            table_definition = catalog.get("tables", {}).get(
+                role_table, {}
+            )
+            primary_key = table_definition.get("primary_key")
+
+            count_candidates = [
+                (name, definition)
+                for name, definition in catalog["metrics"].items()
+                if definition.get("table") == role_table
+                and definition.get("aggregation") in {
+                    "count", "count_distinct"
+                }
+            ]
+
+            # Prefer a count explicitly conditioned on this date column.
+            selected_count = next(
+                (
+                    name
+                    for name, definition in count_candidates
+                    if definition.get("condition", {}).get("column")
+                    == role_column
+                ),
+                None,
+            )
+
+            # Otherwise use the table's primary-key count.
+            if selected_count is None:
+                selected_count = next(
+                    (
+                        name
+                        for name, definition in count_candidates
+                        if definition.get("column") == primary_key
+                        and not definition.get("condition")
+                    ),
+                    None,
+                )
+
+            if selected_count:
+                requested_metrics.append(selected_count)
+                break
 
     # For "which entities have multiple related records" questions, the
     # grouped entity's own row count is not the requested measure. Prefer the
@@ -844,12 +1015,28 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
         if unconditioned_counts:
             requested_metrics = unconditioned_counts
 
+    # Keep valid metrics selected by the LLM as a fallback when
+    # deterministic matching cannot recognise the question wording.
+    llm_metrics = plan.get("metrics", [])
+
+    valid_llm_metrics = [
+        metric
+        for metric in llm_metrics
+        if isinstance(metric, str)
+        and metric in catalog.get("metrics", {})
+        and _metric_semantics_are_valid(metric, catalog)
+    ]
+
     if listing_intent:
         plan["query_type"] = "listing"
         plan["metrics"] = []
     else:
         plan["query_type"] = "aggregation"
-        plan["metrics"] = requested_metrics
+        plan["metrics"] = (
+            requested_metrics
+            if requested_metrics
+            else valid_llm_metrics
+        )
 
     # Preserve explicit cardinality thresholds as aggregate predicates. The
     # threshold is applied by the compiler only to a recovered/selected count.
@@ -892,7 +1079,7 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
             r"\b(at least|no less than|greater than or equal to|at most|"
             r"no more than|less than or equal to|more than|greater than|"
             r"above|over|exceeding|less than|below|under|equal to|exactly)\s+"
-            r"[$â‚¬Â£â‚¹]?\s*(\d[\d,]*(?:\.\d+)?)\b",
+            r"[$€£₹]?\s*(\d[\d,]*(?:\.\d+)?)\b",
             question,
             re.IGNORECASE,
         )
@@ -1018,14 +1205,34 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
         ):
             plan["order_by"] = [{"field": ranking_metric, "direction": "DESC"}]
 
-    if any(
-        re.search(
-            rf"\bwhich\s+{re.escape(dimension.replace('_', ' ').lower())}"
-            r"\s+has\s+the\s+(?:highest|largest|most|maximum|max)\b",
-            question_normalised,
+    highest_dimension_requested = False
+
+    for dimension in requested_groupings:
+        definition = catalog.get("dimensions", {}).get(dimension, {})
+
+        grouping_terms = [
+            dimension.replace("_", " ").lower()
+        ]
+
+        grouping_terms.extend(
+            alias.replace("_", " ").lower()
+            for alias in definition.get("aliases", [])
+            if isinstance(alias, str) and alias.strip()
         )
-        for dimension in requested_groupings
-    ):
+
+        for term in grouping_terms:
+            if re.search(
+                rf"\bwhich\s+{re.escape(term)}"
+                r"\s+has\s+the\s+(?:highest|largest|most|maximum|max)\b",
+                question_normalised,
+            ):
+                highest_dimension_requested = True
+                break
+
+        if highest_dimension_requested:
+            break
+
+    if highest_dimension_requested:
         plan["limit"] = 1
 
     # Keep date periods only when the question specifies
@@ -1058,6 +1265,37 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
             ):
                 selected_date_column = definition["column"]
                 break
+
+        # Resolve date columns from table and column names
+        # when explicit date-role metadata is unavailable.
+        if not selected_date_column:
+            matching_date_columns = set()
+
+            for definition in catalog.get("dimensions", {}).values():
+                if definition.get("transform") not in {
+                    "year", "year_month", "quarter"
+                }:
+                    continue
+
+                table_name = definition.get("table", "")
+                column_name = definition.get("column", "")
+
+                searchable_names = [
+                    table_name.replace("_", " ").lower(),
+                    column_name.replace("_", " ").lower(),
+                ]
+
+                if any(
+                    name and re.search(
+                        rf"\b{re.escape(name)}\b",
+                        question_normalised,
+                    )
+                    for name in searchable_names
+                ):
+                    matching_date_columns.add(column_name)
+
+            if len(matching_date_columns) == 1:
+                selected_date_column = next(iter(matching_date_columns))
 
         if selected_date_column:
             for period in plan["periods"]:
@@ -1210,7 +1448,6 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
         for allowed_value in allowed_values:
             if not isinstance(allowed_value, str) or not allowed_value.strip():
                 continue
-
             if is_included_value(allowed_value):
                 continue
 
@@ -1233,51 +1470,7 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
                         "value": allowed_value,
                     })
 
-        # Discover categorical values from the active dataset when
-        # the catalog does not provide an explicit approved-value list.
-        if not allowed_values:
-            if (
-                definition.get("type", "string") != "string"
-                or not catalog.get("database")
-            ):
-                continue
 
-            from sql.plan_compiler import get_distinct_values
-
-            allowed_values = get_distinct_values(field, catalog)
-
-        if not allowed_values:
-            continue
-        operators = definition.get("operators", [])
-
-        if "eq" not in operators:
-            continue
-
-        for allowed_value in allowed_values:
-            if not isinstance(allowed_value, str) or not allowed_value.strip():
-                continue
-
-            if is_included_value(allowed_value):
-                continue
-
-            normalised_value = re.sub(
-                r"[^a-z0-9]+", " ", allowed_value.lower()
-            ).strip()
-
-            pattern = (
-                rf"(?<![a-z0-9]){re.escape(normalised_value)}(?![a-z0-9])"
-            )
-
-            if re.search(pattern, question_normalised):
-                filter_key = (field, "eq", normalised_value)
-
-                if filter_key not in seen:
-                    seen.add(filter_key)
-                    validated_filters.append({
-                        "field": field,
-                        "operator": "eq",
-                        "value": allowed_value,
-                    })
 
     grouping_reference_names = set()
     grouping_dimension_names = set()
@@ -1298,6 +1491,7 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
     for item in filters:
         if isinstance(item, dict) and item.get("field") in comparison_filter_fields:
             continue
+
         if not isinstance(item, dict):
             raise ValueError("Invalid filter structure.")
 
@@ -1316,11 +1510,11 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
             normalised_filter_value = re.sub(
                 r"[^a-z0-9]+", " ", value.lower()
             ).strip()
+
             if normalised_filter_value in grouping_dimension_names:
                 continue
 
-        # Ignore empty or null filters accidentally generated
-        # for dimensions already requested as groupings.
+        # Ignore empty or null placeholders for requested groupings.
         if field in grouping_related_filter_fields:
             if (
                 value is None
@@ -1338,50 +1532,56 @@ def validate_query_plan(question: str, plan: dict, catalog=None) -> dict:
                 field, {field.replace("_", " ").lower()}
             )
 
-            # Ignore planner placeholders that name this grouping dimension
-            # or one of its catalog-resolved physical columns.
             if grouping_value in self_reference_names:
                 continue
 
-            if (
-                not grouping_value
-                or grouping_value in self_reference_names
-                or not re.search(
-                    rf"(?<![a-z0-9]){re.escape(grouping_value)}(?![a-z0-9])",
-                    question_normalised,
-                )
-            ):
-                if grouping_value in placeholder_filter_values:
-                    continue
+            if grouping_value in placeholder_filter_values:
+                continue
 
-                raise ValueError(
-                    f"Invented filter detected: {field} = {value}"
-                )
+        if value is None or isinstance(value, bool):
+            raise ValueError(f"Empty filter value detected for {field}.")
 
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError(
-                f"Empty filter value detected for {field}."
-            )
+        if isinstance(value, str) and not value.strip():
+            raise ValueError(f"Empty filter value detected for {field}.")
 
         value_normalised = re.sub(
-            r"[^a-z0-9]+", " ", value.lower()
+            r"[^a-z0-9]+", " ", str(value).lower()
         ).strip()
 
         if not value_normalised:
             raise ValueError("Invalid filter value.")
+
+        # Validate categorical values against the actual dataset.
+        filter_definition = available_filters.get(field, {})
+
+        if filter_definition.get("type", "string") == "string":
+            allowed_values = filter_definition.get("allowed_values")
+
+            if not allowed_values and catalog.get("database"):
+                from sql.plan_compiler import get_distinct_values
+
+                allowed_values = get_distinct_values(field, catalog)
+
+            if allowed_values:
+                normalised_allowed_values = {
+                    re.sub(
+                        r"[^a-z0-9]+", " ", str(allowed_value).lower()
+                    ).strip()
+                    for allowed_value in allowed_values
+                    if allowed_value is not None
+                }
+
+                if value_normalised not in normalised_allowed_values:
+                    raise ValueError(
+                        f"Invented filter: invalid categorical value "
+                        f"{field} = {value}"
+                    )
 
         pattern = (
             rf"(?<![a-z0-9]){re.escape(value_normalised)}(?![a-z0-9])"
         )
 
         if not re.search(pattern, question_normalised):
-
-
-            # Ignore filters whose values were not explicitly
-            # mentioned in the user's question.
-            if catalog.get("dataset_id") == "hr_analytics":
-                continue
-
             raise ValueError(
                 f"Invented filter detected: {field} = {value}"
             )

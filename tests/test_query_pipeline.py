@@ -330,14 +330,14 @@ class TestChartSpecification(unittest.TestCase):
         self.assertEqual(result["y"], "loan_amount")
 
 
-def test_logistics_metric_chart(self):
-    result = _chart_spec(
-        ["transport_mode", "delivery_cost"],
-        "Show chart of delivery cost by transport mode",
-        [["Air", 500], ["Road", 200]],
-    )
-    self.assertEqual(result["type"], "bar")
-    self.assertEqual(result["y"], "delivery_cost")
+    def test_logistics_metric_chart(self):
+        result = _chart_spec(
+            ["transport_mode", "delivery_cost"],
+            "Show chart of delivery cost by transport mode",
+            [["Air", 500], ["Road", 200]],
+        )
+        self.assertEqual(result["type"], "bar")
+        self.assertEqual(result["y"], "delivery_cost")
 
 
 class TestStructuredPlanAndExecution(unittest.TestCase):

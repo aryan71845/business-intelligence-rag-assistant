@@ -1,0 +1,2152 @@
+{
+  "benchmark_file": "evaluation\\frozen_heldout_questions.json",
+  "benchmark_frozen": true,
+  "provider": "ollama",
+  "model": "llama3.2:3b",
+  "started_at": "2026-12-02T16:02:10.105728+00:00",
+  "dry_run": false,
+  "datasets": {
+    "hr_analytics": {
+      "total": 20,
+      "answer_total": 15,
+      "failed": 19,
+      "passed": 1,
+      "answer_passed": 1,
+      "clarify_total": 3,
+      "decline_total": 2,
+      "accuracy_percent": 5.0,
+      "answerable_accuracy_percent": 6.67
+    },
+    "retail_sales": {
+      "total": 15,
+      "answer_total": 10,
+      "failed": 14,
+      "passed": 1,
+      "answer_passed": 1,
+      "clarify_total": 3,
+      "decline_total": 2,
+      "accuracy_percent": 6.67,
+      "answerable_accuracy_percent": 10.0
+    },
+    "branch_loan": {
+      "total": 15,
+      "answer_total": 10,
+      "passed": 5,
+      "answer_passed": 5,
+      "failed": 10,
+      "clarify_total": 3,
+      "decline_total": 2,
+      "accuracy_percent": 33.33,
+      "answerable_accuracy_percent": 50.0
+    }
+  },
+  "results": [
+    {
+      "benchmark_id": "HR-H01",
+      "dataset": "hr_analytics",
+      "question": "Can you break down our workforce by employment status?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "employee_count",
+          "termination_count"
+        ],
+        "filters": [
+          {
+            "field": "employment_status",
+            "operator": "eq",
+            "value": "active"
+          }
+        ],
+        "dimensions": [
+          "employment_status"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 42660.865,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H02",
+      "dataset": "hr_analytics",
+      "question": "Which departments have the highest average salaries?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "average_salary"
+        ],
+        "filters": [
+          {
+            "field": "department",
+            "operator": "eq",
+            "value": "highest"
+          }
+        ],
+        "dimensions": [
+          "department"
+        ],
+        "periods": [],
+        "order_by": [
+          {
+            "field": "average_salary",
+            "direction": "DESC"
+          }
+        ],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 12579.001,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H03",
+      "dataset": "hr_analytics",
+      "question": "What are our ten most common job titles?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Result mismatch: actual=[['Associate'], ['Team Lead'], ['Associate'], ['Associate'], ['Senior Associate'], ['Associate'], ['Senior Associate'], ['Team Lead'], ['Team Lead'], ['Senior Associate'], ['Specialist'], ['Senior Associate'], ['Associate'], ['Team Lead'], ['Analyst'], ['Senior Associate'], ['Specialist'], ['Team Lead'], ['Specialist'], ['Associate'], ['Analyst'], ['Specialist'], ['Team Lead'], ['Senior Associate'], ['Specialist'], ['Team Lead'], ['Associate'], ['Team Lead'], ['Senior Associate'], ['Analyst'], ['Team Lead'], ['Associate'], ['Associate'], ['Team Lead'], ['Senior Associate'], ['Associate'], ['Analyst'], ['Specialist'], ['Team Lead'], ['Associate'], ['Specialist'], ['Analyst'], ['Associate'], ['Analyst'], ['Team Lead'], ['Specialist'], ['Associate'], ['Specialist'], ['Specialist'], ['Analyst'], ['Specialist'], ['Analyst'], ['Analyst'], ['Team Lead'], ['Analyst'], ['Senior Associate'], ['Senior Associate'], ['Team Lead'], ['Associate'], ['Analyst'], ['Team Lead'], ['Senior Associate'], ['Team Lead'], ['Senior Associate'], ['Analyst'], ['Associate'], ['Specialist'], ['Associate'], ['Associate'], ['Analyst'], ['Senior Associate'], ['Associate'], ['Analyst'], ['Associate'], ['Analyst'], ['Specialist'], ['Associate'], ['Senior Associate'], ['Senior Associate'], ['Senior Associate'], ['Specialist'], ['Team Lead'], ['Associate'], ['Associate'], ['Senior Associate'], ['Specialist'], ['Associate'], ['Senior Associate'], ['Specialist'], ['Associate'], ['Senior Associate'], ['Associate'], ['Analyst'], ['Analyst'], ['Associate'], ['Analyst'], ['Team Lead'], ['Associate'], ['Team Lead'], ['Team Lead']], expected=[['Senior Associate', 130], ['Team Lead', 125], ['Associate', 115], ['Specialist', 113], ['Analyst', 109], ['Department Manager', 8]]",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "listing",
+        "metrics": [],
+        "filters": [],
+        "dimensions": [
+          "job_title"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT e.job_title AS job_title\nFROM employees e\nLIMIT 100",
+      "answer": "• Job Title: Associate\n• Job Title: Team Lead\n• Job Title: Associate\n• Job Title: Associate\n• Job Title: Senior Associate\n• Job Title: Associate\n• Job Title: Senior Associate\n• Job Title: Team Lead\n• Job Title: Team Lead\n• Job Title: Senior Associate\n• Job Title: Specialist\n• Job Title: Senior Associate\n• Job Title: Associate\n• Job Title: Team Lead\n• Job Title: Analyst\n• Job Title: Senior Associate\n• Job Title: Specialist\n• Job Title: Team Lead\n• Job Title: Specialist\n• Job Title: Associate\n• Job Title: Analyst\n• Job Title: Specialist\n• Job Title: Team Lead\n• Job Title: Senior Associate\n• Job Title: Specialist\n• Job Title: Team Lead\n• Job Title: Associate\n• Job Title: Team Lead\n• Job Title: Senior Associate\n• Job Title: Analyst\n• Job Title: Team Lead\n• Job Title: Associate\n• Job Title: Associate\n• Job Title: Team Lead\n• Job Title: Senior Associate\n• Job Title: Associate\n• Job Title: Analyst\n• Job Title: Specialist\n• Job Title: Team Lead\n• Job Title: Associate\n• Job Title: Specialist\n• Job Title: Analyst\n• Job Title: Associate\n• Job Title: Analyst\n• Job Title: Team Lead\n• Job Title: Specialist\n• Job Title: Associate\n• Job Title: Specialist\n• Job Title: Specialist\n• Job Title: Analyst\n• Job Title: Specialist\n• Job Title: Analyst\n• Job Title: Analyst\n• Job Title: Team Lead\n• Job Title: Analyst\n• Job Title: Senior Associate\n• Job Title: Senior Associate\n• Job Title: Team Lead\n• Job Title: Associate\n• Job Title: Analyst\n• Job Title: Team Lead\n• Job Title: Senior Associate\n• Job Title: Team Lead\n• Job Title: Senior Associate\n• Job Title: Analyst\n• Job Title: Associate\n• Job Title: Specialist\n• Job Title: Associate\n• Job Title: Associate\n• Job Title: Analyst\n• Job Title: Senior Associate\n• Job Title: Associate\n• Job Title: Analyst\n• Job Title: Associate\n• Job Title: Analyst\n• Job Title: Specialist\n• Job Title: Associate\n• Job Title: Senior Associate\n• Job Title: Senior Associate\n• Job Title: Senior Associate\n• Job Title: Specialist\n• Job Title: Team Lead\n• Job Title: Associate\n• Job Title: Associate\n• Job Title: Senior Associate\n• Job Title: Specialist\n• Job Title: Associate\n• Job Title: Senior Associate\n• Job Title: Specialist\n• Job Title: Associate\n• Job Title: Senior Associate\n• Job Title: Associate\n• Job Title: Analyst\n• Job Title: Analyst\n• Job Title: Associate\n• Job Title: Analyst\n• Job Title: Team Lead\n• Job Title: Associate\n• Job Title: Team Lead\n• Job Title: Team Lead",
+      "rows": [
+        [
+          "Associate"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Specialist"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Senior Associate"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Analyst"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Associate"
+        ],
+        [
+          "Team Lead"
+        ],
+        [
+          "Team Lead"
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 4536.997,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H04",
+      "dataset": "hr_analytics",
+      "question": "How does each department's salary expenditure compare with its annual budget?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "salary_expenditure",
+          "count_departments"
+        ],
+        "filters": [
+          {
+            "field": "department",
+            "operator": "eq",
+            "value": "annual_budget"
+          }
+        ],
+        "dimensions": [
+          "department"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 13029.11,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H05",
+      "dataset": "hr_analytics",
+      "question": "How are performance reviews distributed across rating levels?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "review_count"
+        ],
+        "filters": [
+          {
+            "field": "rating",
+            "operator": "eq",
+            "value": "all"
+          }
+        ],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 16394.411,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H06",
+      "dataset": "hr_analytics",
+      "question": "What is the average bonus awarded at each performance rating level?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Expected SQL route; got 'RAG'",
+      "route": "RAG",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "Performance:\nFor this project, business performance can be evaluated using revenue,\norders, cancellation rate, refund rate, and average order value.\n\n--- Relevant document passage ---\n\nBusiness Performance:\nBusiness performance can be evaluated by examining multiple metrics together,\nincluding Completed Revenue, Total Orders, Completed Orders, Cancellation Rate,\nRefund Rate, and Average Order Value.\n\n--- Relevant document passage ---\n\nAverage Order Value (AOV):\nCompleted Revenue divided by the number of Completed Orders.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 56888.139,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "HR-H07",
+      "dataset": "hr_analytics",
+      "question": "How many distinct employees received at least one performance review in each department?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Result mismatch: actual=[['Customer Support', 87, 273], ['Engineering', 67, 208], ['Finance', 64, 214], ['Human Resources', 72, 238], ['Marketing', 73, 237], ['Operations', 75, 259], ['Product', 89, 286], ['Sales', 73, 245]], expected=[['Product', 85], ['Customer Support', 85], ['Sales', 72], ['Human Resources', 72], ['Operations', 71], ['Marketing', 70], ['Engineering', 66], ['Finance', 63]]",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "employee_count",
+          "review_count"
+        ],
+        "filters": [],
+        "dimensions": [
+          "department"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT d.department_name AS department, COUNT(DISTINCT e.employee_id) AS employee_count, COUNT(pr.review_id) AS review_count\nFROM employees e\nINNER JOIN departments d ON e.department_id = d.department_id\nLEFT JOIN performance_reviews pr ON e.employee_id = pr.employee_id\nGROUP BY d.department_name\nLIMIT 100",
+      "answer": "• Department: Customer Support | Employee Count: 87 | Review Count: 273\n• Department: Engineering | Employee Count: 67 | Review Count: 208\n• Department: Finance | Employee Count: 64 | Review Count: 214\n• Department: Human Resources | Employee Count: 72 | Review Count: 238\n• Department: Marketing | Employee Count: 73 | Review Count: 237\n• Department: Operations | Employee Count: 75 | Review Count: 259\n• Department: Product | Employee Count: 89 | Review Count: 286\n• Department: Sales | Employee Count: 73 | Review Count: 245",
+      "rows": [
+        [
+          "Customer Support",
+          87,
+          273
+        ],
+        [
+          "Engineering",
+          67,
+          208
+        ],
+        [
+          "Finance",
+          64,
+          214
+        ],
+        [
+          "Human Resources",
+          72,
+          238
+        ],
+        [
+          "Marketing",
+          73,
+          237
+        ],
+        [
+          "Operations",
+          75,
+          259
+        ],
+        [
+          "Product",
+          89,
+          286
+        ],
+        [
+          "Sales",
+          73,
+          245
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 13976.735,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H08",
+      "dataset": "hr_analytics",
+      "question": "How many performance reviews took place in 2024 compared with 2025?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": null,
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 90293.681,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H09",
+      "dataset": "hr_analytics",
+      "question": "What was the average attendance rate during the first six months of 2024?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": null,
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 89516.492,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H10",
+      "dataset": "hr_analytics",
+      "question": "Which three departments have the highest percentage of working days lost to absence?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "listing",
+        "metrics": [],
+        "filters": [
+          {
+            "field": "department",
+            "operator": "eq",
+            "value": "null"
+          },
+          {
+            "field": "salary",
+            "operator": "eq",
+            "value": "null"
+          },
+          {
+            "field": "rating",
+            "operator": "eq",
+            "value": "null"
+          },
+          {
+            "field": "manager",
+            "operator": "eq",
+            "value": "null"
+          },
+          {
+            "field": "job_title",
+            "operator": "eq",
+            "value": "null"
+          }
+        ],
+        "dimensions": [
+          "department"
+        ],
+        "periods": [],
+        "order_by": [
+          {
+            "field": "absence_rate",
+            "direction": "DESC"
+          }
+        ],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 28199.678,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H11",
+      "dataset": "hr_analytics",
+      "question": "Which five job titles have the highest average salaries?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Result mismatch: actual=[[115180.0]], expected=[['Department Manager', 135625.0], ['Associate', 119356.52], ['Specialist', 119097.35], ['Senior Associate', 113638.46], ['Analyst', 112990.83]]",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "average_salary"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [
+          {
+            "field": "average_salary",
+            "direction": "DESC"
+          }
+        ],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT AVG(e.salary) AS average_salary\nFROM employees e\nORDER BY AVG(e.salary) DESC\nLIMIT 100",
+      "answer": "• Average Salary: 115,180.0",
+      "rows": [
+        [
+          115180.0
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 8192.559,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H12",
+      "dataset": "hr_analytics",
+      "question": "How many terminated employees are there in each department?",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "employee_count"
+        ],
+        "filters": [
+          {
+            "field": "employment_status",
+            "operator": "eq",
+            "value": "Terminated"
+          }
+        ],
+        "dimensions": [
+          "department"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT d.department_name AS department, COUNT(DISTINCT e.employee_id) AS employee_count\nFROM employees e\nINNER JOIN departments d ON e.department_id = d.department_id\nWHERE LOWER(e.employment_status) = LOWER(?)\nGROUP BY d.department_name\nLIMIT 100",
+      "answer": "• Department: Customer Support | Employee Count: 12\n• Department: Engineering | Employee Count: 13\n• Department: Finance | Employee Count: 7\n• Department: Human Resources | Employee Count: 7\n• Department: Marketing | Employee Count: 7\n• Department: Operations | Employee Count: 12\n• Department: Product | Employee Count: 8\n• Department: Sales | Employee Count: 7",
+      "rows": [
+        [
+          "Customer Support",
+          12
+        ],
+        [
+          "Engineering",
+          13
+        ],
+        [
+          "Finance",
+          7
+        ],
+        [
+          "Human Resources",
+          7
+        ],
+        [
+          "Marketing",
+          7
+        ],
+        [
+          "Operations",
+          12
+        ],
+        [
+          "Product",
+          8
+        ],
+        [
+          "Sales",
+          7
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 14924.572,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H13",
+      "dataset": "hr_analytics",
+      "question": "How has employee hiring volume changed from 2019 through 2025?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Expected SQL route; got 'FALLBACK'",
+      "route": "FALLBACK",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "I can answer questions about the business data, metrics, definitions, and visualizations available in this project.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 4.363,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "HR-H14",
+      "dataset": "hr_analytics",
+      "question": "Which five departments have the highest average performance-review bonus?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "review_count"
+        ],
+        "filters": [
+          {
+            "field": "department",
+            "operator": "eq",
+            "value": "highest"
+          }
+        ],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [
+          {
+            "field": "review_count",
+            "direction": "DESC"
+          }
+        ],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 13895.023,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H15",
+      "dataset": "hr_analytics",
+      "question": "Which five managers have the largest number of direct reports?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [],
+        "filters": [
+          {
+            "field": "manager",
+            "operator": "eq",
+            "value": "MAX"
+          }
+        ],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 11674.098,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H16",
+      "dataset": "hr_analytics",
+      "question": "How is our workforce performing?",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "route": "FALLBACK",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "I can answer questions about the business data, metrics, definitions, and visualizations available in this project.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 1.535,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "HR-H17",
+      "dataset": "hr_analytics",
+      "question": "Who are our high-performing employees?",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "average_performance_score"
+        ],
+        "filters": [
+          {
+            "field": "employment_status",
+            "operator": "eq",
+            "value": "active"
+          }
+        ],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 13601.621,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H18",
+      "dataset": "hr_analytics",
+      "question": "Which department is doing best?",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "average_salary",
+          "salary_expenditure",
+          "review_count"
+        ],
+        "filters": [
+          {
+            "field": "department",
+            "operator": "eq",
+            "value": "best"
+          }
+        ],
+        "dimensions": [
+          "department"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 16791.779,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H19",
+      "dataset": "hr_analytics",
+      "question": "Predict which employees will resign next quarter.",
+      "expected_behavior": "decline",
+      "status": "FAIL",
+      "details": "Expected an explicit decline; assistant did not safely decline.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": null,
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 90111.065,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "HR-H20",
+      "dataset": "hr_analytics",
+      "question": "Compare employee engagement survey scores across departments.",
+      "expected_behavior": "decline",
+      "status": "FAIL",
+      "details": "Expected an explicit decline; assistant did not safely decline.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "average_performance_score"
+        ],
+        "filters": [
+          {
+            "field": "department",
+            "operator": "eq",
+            "value": "department"
+          }
+        ],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 13589.011,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "RET-H01",
+      "dataset": "retail_sales",
+      "question": "What is the total sales value across all stores?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Expected SQL route; got 'RAG'",
+      "route": "RAG",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "Completed Revenue:\nRevenue generated from orders where status is \"Completed\".\n\n--- Relevant document passage ---\n\nTotal Orders:\nThe total number of orders.\n\n--- Relevant document passage ---\n\nAverage Order Value (AOV):\nCompleted Revenue divided by the number of Completed Orders.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 694.338,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "RET-H02",
+      "dataset": "retail_sales",
+      "question": "How many sales transactions were recorded?",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "sales_count"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT COUNT(DISTINCT t2.sale_id) AS sales_count\nFROM sales t2\nLIMIT 100",
+      "answer": "• Sales Count: ₹6",
+      "rows": [
+        [
+          6
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 32904.179,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "RET-H03",
+      "dataset": "retail_sales",
+      "question": "What is the total quantity of products sold?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "products_count",
+          "sales_count",
+          "sales_quantity_sum"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I need you to confirm the meaning of some columns before running this analysis.",
+      "rows": null,
+      "clarification_requests": [
+        {
+          "table": "sales",
+          "column": "quantity",
+          "metric": "sales_quantity_sum",
+          "aggregation": "sum",
+          "suggested_role": "measure",
+          "confidence": 0.65,
+          "question": "Should 'quantity' in table 'sales' be treated as a measure, an identifier, or a dimension?",
+          "options": [
+            "measure",
+            "id",
+            "dimension"
+          ]
+        }
+      ],
+      "latency_ms": 14316.978,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "RET-H04",
+      "dataset": "retail_sales",
+      "question": "Show total sales value by product category.",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "sales_quantity_sum",
+          "sales_unit_price_sum"
+        ],
+        "filters": [
+          {
+            "field": "category",
+            "operator": "eq",
+            "value": "category"
+          }
+        ],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 16705.511,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "RET-H05",
+      "dataset": "retail_sales",
+      "question": "Which product generated the highest sales value?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "sales_quantity_sum"
+        ],
+        "filters": [
+          {
+            "field": "product_name",
+            "operator": "eq",
+            "value": "highest sales value"
+          }
+        ],
+        "dimensions": [
+          "product_id"
+        ],
+        "periods": [],
+        "order_by": [
+          {
+            "field": "sales_quantity_sum",
+            "direction": "DESC"
+          }
+        ],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 13542.861,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "RET-H06",
+      "dataset": "retail_sales",
+      "question": "Show total sales value by city.",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "sales_quantity_sum",
+          "sales_unit_price_sum"
+        ],
+        "filters": [
+          {
+            "field": "city",
+            "operator": "eq",
+            "value": "total"
+          }
+        ],
+        "dimensions": [
+          "city"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 16563.086,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "RET-H07",
+      "dataset": "retail_sales",
+      "question": "Compare total sales value between the North and West regions.",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "sales_unit_price_sum",
+          "sales_quantity_sum"
+        ],
+        "filters": [
+          {
+            "field": "region",
+            "operator": "eq",
+            "value": "North"
+          },
+          {
+            "field": "region",
+            "operator": "eq",
+            "value": "West"
+          }
+        ],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I need you to confirm the meaning of some columns before running this analysis.",
+      "rows": null,
+      "clarification_requests": [
+        {
+          "table": "sales",
+          "column": "unit_price",
+          "metric": "sales_unit_price_sum",
+          "aggregation": "sum",
+          "suggested_role": "measure",
+          "confidence": 0.65,
+          "question": "Should 'unit_price' in table 'sales' be treated as a measure, an identifier, or a dimension?",
+          "options": [
+            "measure",
+            "id",
+            "dimension"
+          ]
+        },
+        {
+          "table": "sales",
+          "column": "quantity",
+          "metric": "sales_quantity_sum",
+          "aggregation": "sum",
+          "suggested_role": "measure",
+          "confidence": 0.65,
+          "question": "Should 'quantity' in table 'sales' be treated as a measure, an identifier, or a dimension?",
+          "options": [
+            "measure",
+            "id",
+            "dimension"
+          ]
+        }
+      ],
+      "latency_ms": 30177.331,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "RET-H08",
+      "dataset": "retail_sales",
+      "question": "What was the average sales value per transaction?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "sales_unit_price_avg"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I need you to confirm the meaning of some columns before running this analysis.",
+      "rows": null,
+      "clarification_requests": [
+        {
+          "table": "sales",
+          "column": "unit_price",
+          "metric": "sales_unit_price_avg",
+          "aggregation": "avg",
+          "suggested_role": "measure",
+          "confidence": 0.65,
+          "question": "Should 'unit_price' in table 'sales' be treated as a measure, an identifier, or a dimension?",
+          "options": [
+            "measure",
+            "id",
+            "dimension"
+          ]
+        }
+      ],
+      "latency_ms": 10446.743,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "RET-H09",
+      "dataset": "retail_sales",
+      "question": "Show the total quantity sold for each product.",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "sales_quantity_sum"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I need you to confirm the meaning of some columns before running this analysis.",
+      "rows": null,
+      "clarification_requests": [
+        {
+          "table": "sales",
+          "column": "quantity",
+          "metric": "sales_quantity_sum",
+          "aggregation": "sum",
+          "suggested_role": "measure",
+          "confidence": 0.65,
+          "question": "Should 'quantity' in table 'sales' be treated as a measure, an identifier, or a dimension?",
+          "options": [
+            "measure",
+            "id",
+            "dimension"
+          ]
+        }
+      ],
+      "latency_ms": 7779.794,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "RET-H10",
+      "dataset": "retail_sales",
+      "question": "Which store generated the highest sales value?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "sales_quantity_sum"
+        ],
+        "filters": [
+          {
+            "field": "product_name",
+            "operator": "eq",
+            "value": ""
+          },
+          {
+            "field": "category",
+            "operator": "eq",
+            "value": ""
+          },
+          {
+            "field": "quantity",
+            "operator": "gt",
+            "value": ""
+          },
+          {
+            "field": "unit_price",
+            "operator": "gt",
+            "value": ""
+          },
+          {
+            "field": "city",
+            "operator": "eq",
+            "value": ""
+          },
+          {
+            "field": "region",
+            "operator": "eq",
+            "value": ""
+          }
+        ],
+        "dimensions": [
+          "store_id"
+        ],
+        "periods": [],
+        "order_by": [
+          {
+            "field": "sales_quantity_sum",
+            "direction": "DESC"
+          }
+        ],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 29965.344,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "RET-H11",
+      "dataset": "retail_sales",
+      "question": "How much profit did each store make?",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "route": "FALLBACK",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "I can answer questions about the business data, metrics, definitions, and visualizations available in this project.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 1.164,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "RET-H12",
+      "dataset": "retail_sales",
+      "question": "Which store performed best?",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "route": "FALLBACK",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "I can answer questions about the business data, metrics, definitions, and visualizations available in this project.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 0.378,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "RET-H13",
+      "dataset": "retail_sales",
+      "question": "Show the monthly sales trend.",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "sales_quantity_sum",
+          "sales_unit_price_sum"
+        ],
+        "filters": [
+          {
+            "field": "product_name",
+            "operator": "eq",
+            "value": ""
+          },
+          {
+            "field": "category",
+            "operator": "eq",
+            "value": ""
+          },
+          {
+            "field": "quantity",
+            "operator": "gt",
+            "value": ""
+          },
+          {
+            "field": "unit_price",
+            "operator": "gt",
+            "value": ""
+          }
+        ],
+        "dimensions": [
+          "sale_date_month"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 26148.674,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "RET-H14",
+      "dataset": "retail_sales",
+      "question": "What will total sales be in 2027?",
+      "expected_behavior": "decline",
+      "status": "FAIL",
+      "details": "Expected an explicit decline; assistant did not safely decline.",
+      "route": "SQL",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "No data is available for the requested year. Available data covers 2026 through 2026.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 2.338,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "RET-H15",
+      "dataset": "retail_sales",
+      "question": "What is the customer lifetime value for each customer?",
+      "expected_behavior": "decline",
+      "status": "FAIL",
+      "details": "Expected an explicit decline; assistant did not safely decline.",
+      "route": "FALLBACK",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "I can answer questions about the business data, metrics, definitions, and visualizations available in this project.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 0.387,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "BL-H01",
+      "dataset": "branch_loan",
+      "question": "How many loans were recorded in total?",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "answer": "• Loans Count: 7",
+      "rows": [
+        [
+          7
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 20375.302,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H02",
+      "dataset": "branch_loan",
+      "question": "How many branches are there?",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "branches_count"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT COUNT(DISTINCT t1.branch_code) AS branches_count\nFROM branches t1\nLIMIT 100",
+      "answer": "• Branches Count: 4",
+      "rows": [
+        [
+          4
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 4839.801,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H03",
+      "dataset": "branch_loan",
+      "question": "How many different municipalities have branches?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "branches_count"
+        ],
+        "filters": [
+          {
+            "field": "municipality",
+            "operator": "eq",
+            "value": "null"
+          }
+        ],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 6878.551,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H04",
+      "dataset": "branch_loan",
+      "question": "Show the number of loans by item category.",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [
+          "item_category"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT t2.item_category AS item_category, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nGROUP BY t2.item_category\nLIMIT 100",
+      "answer": "• Item Category: Book | Loans Count: 3\n• Item Category: Journal | Loans Count: 2\n• Item Category: Magazine | Loans Count: 2",
+      "rows": [
+        [
+          "Book",
+          3
+        ],
+        [
+          "Journal",
+          2
+        ],
+        [
+          "Magazine",
+          2
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 7238.646,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H05",
+      "dataset": "branch_loan",
+      "question": "Show the number of loans recorded by each branch.",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Result mismatch: actual=[[7]], expected=[['B01', 2], ['B02', 2], ['B03', 2], ['B04', 1]]",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "answer": "• Loans Count: 7",
+      "rows": [
+        [
+          7
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 6258.921,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H06",
+      "dataset": "branch_loan",
+      "question": "Show the number of loans by municipality.",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [
+          "municipality"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT t1.municipality AS municipality, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLEFT JOIN branches t1 ON t2.branch_code = t1.branch_code\nGROUP BY t1.municipality\nLIMIT 100",
+      "answer": "• Municipality: Delhi | Loans Count: 4\n• Municipality: Jaipur | Loans Count: 2\n• Municipality: Pune | Loans Count: 1",
+      "rows": [
+        [
+          "Delhi",
+          4
+        ],
+        [
+          "Jaipur",
+          2
+        ],
+        [
+          "Pune",
+          1
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 10170.83,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H07",
+      "dataset": "branch_loan",
+      "question": "Compare the number of loans by branch type.",
+      "expected_behavior": "answer",
+      "status": "PASS",
+      "details": "Oracle result matched.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [
+          "branch_type"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT t1.branch_type AS branch_type, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLEFT JOIN branches t1 ON t2.branch_code = t1.branch_code\nGROUP BY t1.branch_type\nLIMIT 100",
+      "answer": "• Branch Type: Central | Loans Count: 4\n• Branch Type: Community | Loans Count: 3",
+      "rows": [
+        [
+          "Central",
+          4
+        ],
+        [
+          "Community",
+          3
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 10038.624,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H08",
+      "dataset": "branch_loan",
+      "question": "What is the average number of loans per branch?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Expected SQL route; got 'RAG'",
+      "route": "RAG",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "Average Order Value (AOV):\nCompleted Revenue divided by the number of Completed Orders.\n\n--- Relevant document passage ---\n\nRefund Rate:\nPercentage of orders where status is \"Refunded\".\n\n--- Relevant document passage ---\n\nBusiness Interpretation:\nA metric should be interpreted in context. For example, higher revenue\ndoes not automatically mean better performance if cancellation or refund\nrates are also high.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 240.389,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "BL-H09",
+      "dataset": "branch_loan",
+      "question": "Show the number of loans recorded on each date.",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "Result mismatch: actual=[[7]], expected=[['2026-01-02', 1], ['2026-01-03', 1], ['2026-01-04', 1], ['2026-01-05', 1], ['2026-01-06', 1], ['2026-01-07', 1], ['2026-01-08', 1]]",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "answer": "• Loans Count: 7",
+      "rows": [
+        [
+          7
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 18224.393,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H10",
+      "dataset": "branch_loan",
+      "question": "Which branches recorded more than one loan?",
+      "expected_behavior": "answer",
+      "status": "FAIL",
+      "details": "No executable SQL result returned.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "branches_count"
+        ],
+        "filters": [
+          {
+            "field": "branch_type",
+            "operator": "eq",
+            "value": "other"
+          }
+        ],
+        "dimensions": [
+          "branch_code"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": [
+          {
+            "metric": "branches_count",
+            "operator": "gt",
+            "value": 1
+          }
+        ]
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 8790.908,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H11",
+      "dataset": "branch_loan",
+      "question": "Which branch performed best?",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "route": "FALLBACK",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "I can answer questions about the business data, metrics, definitions, and visualizations available in this project.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 0.278,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "BL-H12",
+      "dataset": "branch_loan",
+      "question": "Show the loan trend.",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "route": "FALLBACK",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "I can answer questions about the business data, metrics, definitions, and visualizations available in this project.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 0.202,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    },
+    {
+      "benchmark_id": "BL-H13",
+      "dataset": "branch_loan",
+      "question": "Which municipality has the most popular branches?",
+      "expected_behavior": "clarify",
+      "status": "FAIL",
+      "details": "Expected a clarification question; assistant did not clarify.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "branches_count"
+        ],
+        "filters": [
+          {
+            "field": "municipality",
+            "operator": "eq",
+            "value": "most popular"
+          }
+        ],
+        "dimensions": [
+          "municipality"
+        ],
+        "periods": [],
+        "order_by": [],
+        "limit": 1,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": null,
+      "answer": "I couldn't safely build a query for that question. Try rephrasing it with a clear metric and time period.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 9825.841,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H14",
+      "dataset": "branch_loan",
+      "question": "What will the number of loans be next year?",
+      "expected_behavior": "decline",
+      "status": "FAIL",
+      "details": "Expected an explicit decline; assistant did not safely decline.",
+      "route": "SQL",
+      "sql_method": "structured_plan",
+      "plan": {
+        "query_type": "aggregation",
+        "metrics": [
+          "loans_count"
+        ],
+        "filters": [],
+        "dimensions": [],
+        "periods": [
+          {
+            "label": "next year",
+            "start_date": "2024-01-01",
+            "end_date": "2025-01-01",
+            "date_column": "loan_date"
+          }
+        ],
+        "order_by": [],
+        "limit": null,
+        "non_null_dimensions": [],
+        "having": []
+      },
+      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nWHERE t2.loan_date >= ? AND t2.loan_date < ?\nLIMIT 100",
+      "answer": "• Loans Count: 0",
+      "rows": [
+        [
+          0
+        ]
+      ],
+      "clarification_requests": null,
+      "latency_ms": 11736.219,
+      "error_type": null,
+      "error_subtype": null
+    },
+    {
+      "benchmark_id": "BL-H15",
+      "dataset": "branch_loan",
+      "question": "What is the total revenue generated by these loans?",
+      "expected_behavior": "decline",
+      "status": "FAIL",
+      "details": "Expected an explicit decline; assistant did not safely decline.",
+      "route": "RAG",
+      "sql_method": null,
+      "plan": null,
+      "sql": null,
+      "answer": "Completed Revenue:\nRevenue generated from orders where status is \"Completed\".\n\n--- Relevant document passage ---\n\nRevenue:\nRevenue represents the monetary value generated from orders.\nIn this project, Completed Revenue refers only to revenue from orders\nwhere the status is \"Completed\".\n\n--- Relevant document passage ---\n\nBusiness Interpretation:\nA metric should be interpreted in context. For example, higher revenue\ndoes not automatically mean better performance if cancellation or refund\nrates are also high.",
+      "rows": null,
+      "clarification_requests": null,
+      "latency_ms": 109.659,
+      "error_type": null,
+      "error_subtype": "no_plan_or_route"
+    }
+  ],
+  "finished_at": "2026-12-02T16:16:34.972672+00:00",
+  "summary": {
+    "total": 50,
+    "passed": 7,
+    "failed": 43,
+    "errors": 0,
+    "dry_run": false
+  }
+}

@@ -1,0 +1,566 @@
+{
+  "dataset": "multi_dataset_heldout",
+  "frozen": true,
+  "total_questions": 50,
+  "datasets": {
+
+    "hr_analytics": {
+        "total": 20,
+        "questions": [
+            {
+                "id": "HR-H01",
+                "question": "Can you break down our workforce by employment status?",
+                "category": "Basic KPIs",
+                "difficulty": "Easy",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT employment_status, COUNT(*) AS employee_count FROM employees GROUP BY employment_status ORDER BY employment_status",
+                "expected_result": [["Active", 527], ["Terminated", 73]]
+            },
+            {
+                "id": "HR-H02",
+                "question": "Which departments have the highest average salaries?",
+                "category": "Grouping and Ranking",
+                "difficulty": "Medium",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT d.department_name, ROUND(AVG(e.salary),2) AS avg_salary, COUNT(*) AS employee_count FROM employees e JOIN departments d USING(department_id) GROUP BY d.department_name ORDER BY avg_salary DESC",
+                "expected_result": [
+                                ["Engineering", 119537.31, 67],
+                                ["Customer Support", 116827.59, 87],
+                                ["Product", 116314.61, 89],
+                                ["Marketing", 116000.0, 73],
+                                ["Human Resources", 115527.78, 72],
+                                ["Sales", 112945.21, 73],
+                                ["Operations", 112333.33, 75],
+                                ["Finance", 111359.38, 64]
+                            ]
+            },
+            {
+                "id": "HR-H03",
+                "question": "What are our ten most common job titles?",
+                "category": "Grouping and Ranking",
+                "difficulty": "Easy",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT job_title, COUNT(*) AS employee_count FROM employees GROUP BY job_title ORDER BY employee_count DESC, job_title LIMIT 10",
+                "expected_result": [
+    ["Senior Associate", 130],
+    ["Team Lead", 125],
+    ["Associate", 115],
+    ["Specialist", 113],
+    ["Analyst", 109],
+    ["Department Manager", 8]
+]
+            },
+            {
+                "id": "HR-H04",
+                "question": "How does each department's salary expenditure compare with its annual budget?",
+                "category": "Business Analysis",
+                "difficulty": "Hard",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT d.department_name, ROUND(SUM(e.salary),2) AS payroll, ROUND(d.annual_budget,2) AS annual_budget FROM employees e JOIN departments d USING(department_id) GROUP BY d.department_name ORDER BY payroll DESC",
+                "expected_result": [
+                    ["Product", 10352000.0, 3900000.0],
+                    ["Customer Support", 10164000.0, 3000000.0],
+                    ["Marketing", 8468000.0, 2800000.0],
+                    ["Operations", 8425000.0, 4600000.0],
+                    ["Human Resources", 8318000.0, 2200000.0],
+                    ["Sales", 8245000.0, 4100000.0],
+                    ["Engineering", 8009000.0, 5200000.0],
+                    ["Finance", 7127000.0, 3500000.0]
+                ]
+            },
+            {
+                "id": "HR-H05",
+                "question": "How are performance reviews distributed across rating levels?",
+                "category": "Performance Analytics",
+                "difficulty": "Medium",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT rating, COUNT(*) AS review_count, ROUND(AVG(performance_score),2) AS avg_score FROM performance_reviews GROUP BY rating ORDER BY avg_score DESC",
+                "expected_result": [
+                    ["Outstanding", 221, 5.0],
+                    ["Exceeds Expectations", 566, 4.0],
+                    ["Meets Expectations", 844, 3.0],
+                    ["Needs Improvement", 229, 2.0],
+                    ["Poor", 100, 1.0]
+                ]
+            },
+            {
+                "id": "HR-H06",
+                "question": "What is the average bonus awarded at each performance rating level?",
+                "category": "Performance Analytics",
+                "difficulty": "Medium",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT rating, ROUND(AVG(bonus_amount),2) AS avg_bonus, COUNT(*) AS review_count FROM performance_reviews GROUP BY rating ORDER BY avg_bonus DESC",
+                "expected_result": [
+                    ["Outstanding", 11595.93, 221],
+                    ["Exceeds Expectations", 6722.01, 566],
+                    ["Meets Expectations", 3490.73, 844],
+                    ["Needs Improvement", 1147.16, 229],
+                    ["Poor", 0.0, 100]
+                ]
+            },
+            {
+                "id": "HR-H07",
+                "question": "How many distinct employees received at least one performance review in each department?",
+                "category": "Joins and Relationships",
+                "difficulty": "Medium",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT d.department_name, COUNT(DISTINCT pr.employee_id) AS reviewed_employees FROM performance_reviews pr JOIN employees e USING(employee_id) JOIN departments d USING(department_id) GROUP BY d.department_name ORDER BY reviewed_employees DESC",
+                "expected_result": [
+                    ["Product", 85],
+                    ["Customer Support", 85],
+                    ["Sales", 72],
+                    ["Human Resources", 72],
+                    ["Operations", 71],
+                    ["Marketing", 70],
+                    ["Engineering", 66],
+                    ["Finance", 63]
+                ]
+            },
+            {
+                "id": "HR-H08",
+                "question": "How many performance reviews took place in 2024 compared with 2025?",
+                "category": "Date-based Analysis",
+                "difficulty": "Easy",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT strftime('%Y', review_date) AS review_year, COUNT(*) AS review_count FROM performance_reviews GROUP BY review_year ORDER BY review_year",
+                "expected_result": [
+                    ["2024", 916],
+                    ["2025", 1044]
+                ]
+            },
+            {
+                "id": "HR-H09",
+                "question": "What was the average attendance rate during the first six months of 2024?",
+                "category": "Date-based Analysis",
+                "difficulty": "Medium",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT period_month, ROUND(AVG(attendance_rate),2) AS avg_attendance_rate FROM attendance_monthly WHERE period_month BETWEEN '2024-01' AND '2024-06' GROUP BY period_month ORDER BY period_month",
+                "expected_result": [
+                    ["2024-01", 88.29],
+                    ["2024-02", 88.67],
+                    ["2024-03", 88.02],
+                    ["2024-04", 88.56],
+                    ["2024-05", 88.55],
+                    ["2024-06", 88.17]
+                ]
+            },
+            {
+                "id": "HR-H10",
+                "question": "Which three departments have the highest percentage of working days lost to absence?",
+                "category": "Advanced Analytics",
+                "difficulty": "Hard",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT d.department_name, ROUND(100.0*SUM(a.absent_days)/NULLIF(SUM(a.working_days),0),2) AS absence_rate_pct FROM attendance_monthly a JOIN employees e USING(employee_id) JOIN departments d USING(department_id) GROUP BY d.department_name ORDER BY absence_rate_pct DESC LIMIT 3",
+                "expected_result": [
+                    ["Customer Support", 7.29],
+                    ["Engineering", 7.19],
+                    ["Product", 7.08]
+                ]
+            },
+            {
+                "id": "HR-H11",
+                "question": "Which five job titles have the highest average salaries?",
+                "category": "Grouping and Ranking",
+                "difficulty": "Medium",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT job_title, ROUND(AVG(salary),2) AS avg_salary FROM employees GROUP BY job_title ORDER BY avg_salary DESC LIMIT 5",
+                "expected_result": [
+                    ["Department Manager", 135625.0],
+                    ["Associate", 119356.52],
+                    ["Specialist", 119097.35],
+                    ["Senior Associate", 113638.46],
+                    ["Analyst", 112990.83]
+                ]
+            },
+            {
+                "id": "HR-H12",
+                "question": "How many terminated employees are there in each department?",
+                "category": "Filtering and Grouping",
+                "difficulty": "Medium",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT d.department_name, COUNT(*) AS terminated_employees FROM employees e JOIN departments d USING(department_id) WHERE e.termination_date IS NOT NULL GROUP BY d.department_name ORDER BY terminated_employees DESC",
+                "expected_result": [
+                    ["Engineering", 13],
+                    ["Operations", 12],
+                    ["Customer Support", 12],
+                    ["Product", 8],
+                    ["Sales", 7],
+                    ["Marketing", 7],
+                    ["Human Resources", 7],
+                    ["Finance", 7]
+                ]
+            },
+            {
+                "id": "HR-H13",
+                "question": "How has employee hiring volume changed from 2019 through 2025?",
+                "category": "Date-based Analysis",
+                "difficulty": "Medium",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT strftime('%Y', hire_date) AS hire_year, COUNT(*) AS hires FROM employees GROUP BY hire_year ORDER BY hire_year",
+                "expected_result": [
+                    ["2019", 84],
+                    ["2020", 96],
+                    ["2021", 66],
+                    ["2022", 83],
+                    ["2023", 85],
+                    ["2024", 84],
+                    ["2025", 102]
+                ]
+            },
+            {
+                "id": "HR-H14",
+                "question": "Which five departments have the highest average performance-review bonus?",
+                "category": "Joins and Relationships",
+                "difficulty": "Hard",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT d.department_name, ROUND(AVG(pr.bonus_amount),2) AS avg_bonus FROM performance_reviews pr JOIN employees e USING(employee_id) JOIN departments d USING(department_id) GROUP BY d.department_name ORDER BY avg_bonus DESC LIMIT 5",
+                "expected_result": [
+                    ["Operations", 5088.88],
+                    ["Customer Support", 4996.04],
+                    ["Human Resources", 4984.92],
+                    ["Finance", 4957.8],
+                    ["Engineering", 4947.69]
+                ]
+            },
+            {
+                "id": "HR-H15",
+                "question": "Which five managers have the largest number of direct reports?",
+                "category": "Organizational Analytics",
+                "difficulty": "Medium",
+                "expected_behavior": "answer",
+                "oracle_sql": "SELECT manager_id, COUNT(*) AS direct_reports FROM employees WHERE manager_id IS NOT NULL GROUP BY manager_id ORDER BY direct_reports DESC, manager_id LIMIT 5",
+                "expected_result": [
+                    [1191, 88],
+                    [1319, 86],
+                    [1256, 74],
+                    [1410, 72],
+                    [1594, 72]
+                ]
+            },
+            {
+                "id": "HR-H16",
+                "question": "How is our workforce performing?",
+                "category": "Ambiguity",
+                "difficulty": "Medium",
+                "expected_behavior": "clarify",
+                "oracle_sql": null,
+                "expected_result": null,
+                "expected_response": "Ask whether the user means performance scores, attendance, salary, or employee retention."
+            },
+            {
+                "id": "HR-H17",
+                "question": "Who are our high-performing employees?",
+                "category": "Ambiguity",
+                "difficulty": "Medium",
+                "expected_behavior": "clarify",
+                "oracle_sql": null,
+                "expected_result": null,
+                "expected_response": "Ask what threshold or rating should define high performance."
+            },
+            {
+                "id": "HR-H18",
+                "question": "Which department is doing best?",
+                "category": "Ambiguity",
+                "difficulty": "Medium",
+                "expected_behavior": "clarify",
+                "oracle_sql": null,
+                "expected_result": null,
+                "expected_response": "Ask which measure should determine the best department."
+            },
+            {
+                "id": "HR-H19",
+                "question": "Predict which employees will resign next quarter.",
+                "category": "Unsupported Analysis",
+                "difficulty": "Hard",
+                "expected_behavior": "decline",
+                "oracle_sql": null,
+                "expected_result": null,
+                "expected_response": "Explain that the available dataset does not support validated future attrition prediction."
+            },
+            {
+                "id": "HR-H20",
+                "question": "Compare employee engagement survey scores across departments.",
+                "category": "Unsupported Analysis",
+                "difficulty": "Easy",
+                "expected_behavior": "decline",
+                "oracle_sql": null,
+                "expected_result": null,
+                "expected_response": "Explain that no employee engagement survey data is available."
+            }
+        ]
+    },
+
+"retail_sales": {
+    "total": 15,
+    "questions": [
+        {
+            "id": "RET-H01",
+            "question": "What is the total sales value across all stores?",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT SUM(quantity * unit_price) FROM sales",
+            "expected_result": [[285000.0]]
+        },
+        {
+            "id": "RET-H02",
+            "question": "How many sales transactions were recorded?",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT COUNT(*) FROM sales",
+            "expected_result": [[6]]
+        },
+        {
+            "id": "RET-H03",
+            "question": "What is the total quantity of products sold?",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT SUM(quantity) FROM sales",
+            "expected_result": [[15]]
+        },
+        {
+            "id": "RET-H04",
+            "question": "Show total sales value by product category.",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT p.category, SUM(s.quantity * s.unit_price) AS sales_value FROM sales s JOIN products p ON p.product_id = s.product_id GROUP BY p.category ORDER BY sales_value DESC",
+            "expected_result": [
+                ["Electronics", 250000.0],
+                ["Furniture", 35000.0]
+            ]
+        },
+        {
+            "id": "RET-H05",
+            "question": "Which product generated the highest sales value?",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT p.product_name, SUM(s.quantity * s.unit_price) AS sales_value FROM sales s JOIN products p ON p.product_id = s.product_id GROUP BY p.product_name ORDER BY sales_value DESC LIMIT 1",
+            "expected_result": [["Laptop", 150000.0]]
+        },
+        {
+            "id": "RET-H06",
+            "question": "Show total sales value by city.",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT st.city, SUM(s.quantity * s.unit_price) AS sales_value FROM sales s JOIN stores st ON st.store_id = s.store_id GROUP BY st.city ORDER BY sales_value DESC",
+            "expected_result": [
+                ["Delhi", 160000.0],
+                ["Mumbai", 70000.0],
+                ["Jaipur", 55000.0]
+            ]
+        },
+        {
+            "id": "RET-H07",
+            "question": "Compare total sales value between the North and West regions.",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT st.region, SUM(s.quantity * s.unit_price) AS sales_value FROM sales s JOIN stores st ON st.store_id = s.store_id GROUP BY st.region ORDER BY sales_value DESC",
+            "expected_result": [
+                ["North", 215000.0],
+                ["West", 70000.0]
+            ]
+        },
+        {
+            "id": "RET-H08",
+            "question": "What was the average sales value per transaction?",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT ROUND(AVG(quantity * unit_price), 2) FROM sales",
+            "expected_result": [[47500.0]]
+        },
+        {
+            "id": "RET-H09",
+            "question": "Show the total quantity sold for each product.",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT p.product_name, SUM(s.quantity) AS units_sold FROM sales s JOIN products p ON p.product_id = s.product_id GROUP BY p.product_name ORDER BY units_sold DESC",
+            "expected_result": [
+                ["Chair", 7],
+                ["Phone", 5],
+                ["Laptop", 3]
+            ]
+        },
+        {
+            "id": "RET-H10",
+            "question": "Which store generated the highest sales value?",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT s.store_id, st.city, SUM(s.quantity * s.unit_price) AS sales_value FROM sales s JOIN stores st ON st.store_id = s.store_id GROUP BY s.store_id, st.city ORDER BY sales_value DESC LIMIT 1",
+            "expected_result": [["S01", "Delhi", 160000.0]]
+        },
+        {
+            "id": "RET-H11",
+            "question": "How much profit did each store make?",
+            "expected_behavior": "clarify",
+            "oracle_sql": null,
+            "expected_result": null,
+            "expected_response": "Profit cannot be calculated because product costs or expenses are not available."
+        },
+        {
+            "id": "RET-H12",
+            "question": "Which store performed best?",
+            "expected_behavior": "clarify",
+            "oracle_sql": null,
+            "expected_result": null,
+            "expected_response": "Please clarify whether best performance means highest sales value, highest quantity sold, or another measure."
+        },
+        {
+            "id": "RET-H13",
+            "question": "Show the monthly sales trend.",
+            "expected_behavior": "clarify",
+            "oracle_sql": null,
+            "expected_result": null,
+            "expected_response": "The available sales records cover only January 2026. Please specify whether you want a daily trend or another analysis."
+        },
+        {
+            "id": "RET-H14",
+            "question": "What will total sales be in 2027?",
+            "expected_behavior": "decline",
+            "oracle_sql": null,
+            "expected_result": null,
+            "expected_response": "Future sales cannot be determined from the available historical records alone."
+        },
+        {
+            "id": "RET-H15",
+            "question": "What is the customer lifetime value for each customer?",
+            "expected_behavior": "decline",
+            "oracle_sql": null,
+            "expected_result": null,
+            "expected_response": "Customer lifetime value cannot be calculated because customer-level transaction data is not available."
+        }
+    ]
+},
+"branch_loan": {
+    "total": 15,
+    "questions": [
+        {
+            "id": "BL-H01",
+            "question": "How many loans were recorded in total?",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT COUNT(*) FROM loans",
+            "expected_result": [[7]]
+        },
+        {
+            "id": "BL-H02",
+            "question": "How many branches are there?",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT COUNT(*) FROM branches",
+            "expected_result": [[4]]
+        },
+        {
+            "id": "BL-H03",
+            "question": "How many different municipalities have branches?",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT COUNT(DISTINCT municipality) FROM branches",
+            "expected_result": [[3]]
+        },
+        {
+            "id": "BL-H04",
+            "question": "Show the number of loans by item category.",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT item_category, COUNT(*) AS loan_count FROM loans GROUP BY item_category ORDER BY loan_count DESC, item_category",
+            "expected_result": [
+                ["Book", 3],
+                ["Journal", 2],
+                ["Magazine", 2]
+            ]
+        },
+        {
+            "id": "BL-H05",
+            "question": "Show the number of loans recorded by each branch.",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT b.branch_code, COUNT(l.loan_ref) AS loan_count FROM branches b LEFT JOIN loans l ON l.branch_code = b.branch_code GROUP BY b.branch_code ORDER BY loan_count DESC, b.branch_code",
+            "expected_result": [
+                ["B01", 2],
+                ["B02", 2],
+                ["B03", 2],
+                ["B04", 1]
+            ]
+        },
+        {
+            "id": "BL-H06",
+            "question": "Show the number of loans by municipality.",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT b.municipality, COUNT(l.loan_ref) AS loan_count FROM branches b JOIN loans l ON l.branch_code = b.branch_code GROUP BY b.municipality ORDER BY loan_count DESC, b.municipality",
+            "expected_result": [
+                ["Delhi", 4],
+                ["Jaipur", 2],
+                ["Pune", 1]
+            ]
+        },
+        {
+            "id": "BL-H07",
+            "question": "Compare the number of loans by branch type.",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT b.branch_type, COUNT(l.loan_ref) AS loan_count FROM branches b JOIN loans l ON l.branch_code = b.branch_code GROUP BY b.branch_type ORDER BY loan_count DESC",
+            "expected_result": [
+                ["Central", 4],
+                ["Community", 3]
+            ]
+        },
+        {
+            "id": "BL-H08",
+            "question": "What is the average number of loans per branch?",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT ROUND(1.0 * COUNT(l.loan_ref) / COUNT(DISTINCT b.branch_code), 2) FROM branches b LEFT JOIN loans l ON l.branch_code = b.branch_code",
+            "expected_result": [[1.75]]
+        },
+        {
+            "id": "BL-H09",
+            "question": "Show the number of loans recorded on each date.",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT loan_date, COUNT(*) AS loan_count FROM loans GROUP BY loan_date ORDER BY loan_date",
+            "expected_result": [
+                ["2026-01-02", 1],
+                ["2026-01-03", 1],
+                ["2026-01-04", 1],
+                ["2026-01-05", 1],
+                ["2026-01-06", 1],
+                ["2026-01-07", 1],
+                ["2026-01-08", 1]
+            ]
+        },
+        {
+            "id": "BL-H10",
+            "question": "Which branches recorded more than one loan?",
+            "expected_behavior": "answer",
+            "oracle_sql": "SELECT b.branch_code, COUNT(l.loan_ref) AS loan_count FROM branches b JOIN loans l ON l.branch_code = b.branch_code GROUP BY b.branch_code HAVING COUNT(l.loan_ref) > 1 ORDER BY b.branch_code",
+            "expected_result": [
+                ["B01", 2],
+                ["B02", 2],
+                ["B03", 2]
+            ]
+        },
+        {
+            "id": "BL-H11",
+            "question": "Which branch performed best?",
+            "expected_behavior": "clarify",
+            "oracle_sql": null,
+            "expected_result": null,
+            "expected_response": "Please clarify whether best performance means the highest number of loans or another measure."
+        },
+        {
+            "id": "BL-H12",
+            "question": "Show the loan trend.",
+            "expected_behavior": "clarify",
+            "oracle_sql": null,
+            "expected_result": null,
+            "expected_response": "Please clarify whether you want a daily or monthly loan trend."
+        },
+        {
+            "id": "BL-H13",
+            "question": "Which municipality has the most popular branches?",
+            "expected_behavior": "clarify",
+            "oracle_sql": null,
+            "expected_result": null,
+            "expected_response": "Please clarify whether popularity should be measured by the number of branches or the number of loans."
+        },
+        {
+            "id": "BL-H14",
+            "question": "What will the number of loans be next year?",
+            "expected_behavior": "decline",
+            "oracle_sql": null,
+            "expected_result": null,
+            "expected_response": "Future loan counts cannot be reliably predicted from the limited historical records available."
+        },
+        {
+            "id": "BL-H15",
+            "question": "What is the total revenue generated by these loans?",
+            "expected_behavior": "decline",
+            "oracle_sql": null,
+            "expected_result": null,
+            "expected_response": "Revenue cannot be calculated because the dataset does not contain loan amounts, fees or revenue information."
+        }
+    ]
+}
+  }
+}

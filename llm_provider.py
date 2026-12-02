@@ -16,7 +16,44 @@ import requests
 
 
 _DIAGNOSTIC_CALL = ContextVar("llm_diagnostic_call", default=None)
+_BENCHMARK_CONTEXT = ContextVar("llm_benchmark_context", default=None)
+
 _DIAGNOSTIC_LOCK = threading.Lock()
+
+
+def set_benchmark_context(benchmark_id=None, dataset=None):
+    """Attach benchmark identity to provider diagnostics."""
+    return _BENCHMARK_CONTEXT.set({
+        "benchmark_id": benchmark_id,
+        "dataset": dataset,
+    })
+
+
+def reset_benchmark_context(token):
+    """Restore the previous benchmark diagnostic context."""
+    _BENCHMARK_CONTEXT.reset(token)
+
+
+def classify_provider_error(exc):
+    """Return a safe, consistent provider error category."""
+    message = str(exc).lower()
+
+    if isinstance(exc, requests.Timeout) or "timed out" in message:
+        return "timeout"
+
+    if isinstance(exc, requests.ConnectionError) or "could not connect" in message:
+        return "connection"
+
+    if "http " in message:
+        return "http_status"
+
+    if "invalid json" in message or "unexpected response format" in message:
+        return "invalid_json"
+
+    if "returned no text" in message:
+        return "empty_response"
+
+    return "other"
 
 
 def _positive_int_env(name, default, minimum=1):
@@ -116,9 +153,13 @@ def record_plan_validation(result, error_type=None):
             failure_type = error_type
 
     call_id, log_path = diagnostic_call
+    benchmark_context = _BENCHMARK_CONTEXT.get() or {}
+
     _write_diagnostic({
         "event": "plan_validation",
         "call_id": call_id,
+        "benchmark_id": benchmark_context.get("benchmark_id"),
+        "dataset": benchmark_context.get("dataset"),
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "validation_result": result,
         "validation_failure_type": failure_type,
@@ -131,6 +172,8 @@ def generate(prompt, provider=None, format=None):
     captured = {"raw_output": None}
     call_id = uuid.uuid4().hex
     log_path = os.getenv("LLM_DIAGNOSTICS_PATH", "logs/llm_provider.jsonl")
+    benchmark_context = _BENCHMARK_CONTEXT.get() or {}
+
     _DIAGNOSTIC_CALL.set((call_id, log_path))
     try:
         result = _generate(prompt, provider=resolved_provider, format=format, _captured=captured)
@@ -138,12 +181,15 @@ def generate(prompt, provider=None, format=None):
         _write_diagnostic({
             "provider": resolved_provider,
             "call_id": call_id,
+            "benchmark_id": benchmark_context.get("benchmark_id"),
+            "dataset": benchmark_context.get("dataset"),
             "model": _diagnostic_model(resolved_provider),
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "latency_ms": round((time.perf_counter() - started) * 1000, 3),
             "raw_output": captured["raw_output"],
             "status": "failure",
             "error_type": type(exc).__name__,
+            "error_subtype": classify_provider_error(exc),
             "validation_result": "not_validated",
         }, path=log_path)
         raise
@@ -151,6 +197,8 @@ def generate(prompt, provider=None, format=None):
     _write_diagnostic({
         "provider": resolved_provider,
         "call_id": call_id,
+        "benchmark_id": benchmark_context.get("benchmark_id"),
+        "dataset": benchmark_context.get("dataset"),
         "model": _diagnostic_model(resolved_provider),
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "latency_ms": round((time.perf_counter() - started) * 1000, 3),
