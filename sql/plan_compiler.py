@@ -719,8 +719,13 @@ def compile_query_plan(plan, catalog=None):
         if not definition:
             raise ValueError(f"Unsupported filter field: {field}")
 
+        field_type = definition.get("type", "string")
+
         if operator not in definition.get("operators", []):
-            raise ValueError(f"Unsupported filter operator: {operator}")
+            if not (operator == "in" and field_type == "string"):
+                raise ValueError(
+                    f"Unsupported filter operator: {operator}"
+                )
 
         expression = get_column_expression(
             definition["table"],
@@ -728,35 +733,63 @@ def compile_query_plan(plan, catalog=None):
             catalog
         )
 
-        normalised = _normalise_value(field, value, catalog)
+        if operator == "in":
+            if (
+                field_type != "string"
+                or not isinstance(value, list)
+                or not value
+                or any(
+                    not isinstance(v, str) or not v.strip()
+                    for v in value
+                )
+            ):
+                raise ValueError(
+                    f"Invalid multi-value filter for {field}."
+                )
 
-        operator_sql = {
-            "eq": "=",
-            "ne": "!=",
-            "gt": ">",
-            "gte": ">=",
-            "lt": "<",
-            "lte": "<=",
-        }
+            normalised_values = [
+                _normalise_value(field, v, catalog)
+                for v in value
+            ]
 
-        if operator not in operator_sql:
-            raise ValueError(
-                f"Unsupported filter operator: {operator}"
+            placeholders = ", ".join(
+                "LOWER(?)" for _ in normalised_values
             )
 
-        field_type = definition.get("type", "string")
-
-        if field_type == "string":
             where_parts.append(
-                f"LOWER({expression}) "
-                f"{operator_sql[operator]} LOWER(?)"
+                f"LOWER({expression}) IN ({placeholders})"
             )
+
+            params.extend(normalised_values)
+
         else:
-            where_parts.append(
-                f"{expression} {operator_sql[operator]} ?"
-            )
+            normalised = _normalise_value(field, value, catalog)
 
-        params.append(normalised)
+            operator_sql = {
+                "eq": "=",
+                "ne": "!=",
+                "gt": ">",
+                "gte": ">=",
+                "lt": "<",
+                "lte": "<=",
+            }
+
+            if operator not in operator_sql:
+                raise ValueError(
+                    f"Unsupported filter operator: {operator}"
+                )
+
+            if field_type == "string":
+                where_parts.append(
+                    f"LOWER({expression}) "
+                    f"{operator_sql[operator]} LOWER(?)"
+                )
+            else:
+                where_parts.append(
+                    f"{expression} {operator_sql[operator]} ?"
+                )
+
+            params.append(normalised)
 
         required_tables.add(definition["table"])
 

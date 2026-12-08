@@ -1,7 +1,7 @@
 {
   "total": 373,
-  "passed": 85,
-  "failed": 222,
+  "passed": 97,
+  "failed": 210,
   "not_evaluable": 66,
   "results": [
     {
@@ -423,17 +423,35 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nLIMIT 100",
+      "sql": "SELECT pr.rating AS rating, COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nGROUP BY pr.rating\nLIMIT 100",
       "params": [],
       "columns": [
+        "rating",
         "review_count"
       ],
       "rows": [
         [
-          1960
+          "Exceeds Expectations",
+          566
+        ],
+        [
+          "Meets Expectations",
+          844
+        ],
+        [
+          "Needs Improvement",
+          229
+        ],
+        [
+          "Outstanding",
+          221
+        ],
+        [
+          "Poor",
+          100
         ]
       ],
-      "row_count": 1,
+      "row_count": 5,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -702,19 +720,26 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.category AS category, SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.category\nLIMIT 100",
       "params": [],
       "columns": [
+        "category",
         "sales_quantity_sum",
         "sales_unit_price_sum"
       ],
       "rows": [
         [
-          15,
-          150000
+          "Electronics",
+          8,
+          140000
+        ],
+        [
+          "Furniture",
+          7,
+          10000
         ]
       ],
-      "row_count": 1,
+      "row_count": 2,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -844,17 +869,27 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.product_id AS product_id, SUM(t2.quantity) AS sales_quantity_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.product_id\nLIMIT 100",
       "params": [],
       "columns": [
+        "product_id",
         "sales_quantity_sum"
       ],
       "rows": [
         [
-          15
+          "P01",
+          3
+        ],
+        [
+          "P02",
+          5
+        ],
+        [
+          "P03",
+          7
         ]
       ],
-      "row_count": 1,
+      "row_count": 3,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -1006,23 +1041,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_01",
@@ -1568,17 +1616,35 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nLIMIT 100",
+      "sql": "SELECT pr.rating AS rating, COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nGROUP BY pr.rating\nLIMIT 100",
       "params": [],
       "columns": [
+        "rating",
         "review_count"
       ],
       "rows": [
         [
-          1960
+          "Exceeds Expectations",
+          566
+        ],
+        [
+          "Meets Expectations",
+          844
+        ],
+        [
+          "Needs Improvement",
+          229
+        ],
+        [
+          "Outstanding",
+          221
+        ],
+        [
+          "Poor",
+          100
         ]
       ],
-      "row_count": 1,
+      "row_count": 5,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -1854,19 +1920,26 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.category AS category, SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.category\nLIMIT 100",
       "params": [],
       "columns": [
+        "category",
         "sales_quantity_sum",
         "sales_unit_price_sum"
       ],
       "rows": [
         [
-          15,
-          150000
+          "Electronics",
+          8,
+          140000
+        ],
+        [
+          "Furniture",
+          7,
+          10000
         ]
       ],
-      "row_count": 1,
+      "row_count": 2,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -2000,17 +2073,27 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.product_id AS product_id, SUM(t2.quantity) AS sales_quantity_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.product_id\nLIMIT 100",
       "params": [],
       "columns": [
+        "product_id",
         "sales_quantity_sum"
       ],
       "rows": [
         [
-          15
+          "P01",
+          3
+        ],
+        [
+          "P02",
+          5
+        ],
+        [
+          "P03",
+          7
         ]
       ],
-      "row_count": 1,
+      "row_count": 3,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -2140,23 +2223,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_02",
@@ -2702,17 +2798,35 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nLIMIT 100",
+      "sql": "SELECT pr.rating AS rating, COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nGROUP BY pr.rating\nLIMIT 100",
       "params": [],
       "columns": [
+        "rating",
         "review_count"
       ],
       "rows": [
         [
-          1960
+          "Exceeds Expectations",
+          566
+        ],
+        [
+          "Meets Expectations",
+          844
+        ],
+        [
+          "Needs Improvement",
+          229
+        ],
+        [
+          "Outstanding",
+          221
+        ],
+        [
+          "Poor",
+          100
         ]
       ],
-      "row_count": 1,
+      "row_count": 5,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -2988,19 +3102,26 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.category AS category, SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.category\nLIMIT 100",
       "params": [],
       "columns": [
+        "category",
         "sales_quantity_sum",
         "sales_unit_price_sum"
       ],
       "rows": [
         [
-          15,
-          150000
+          "Electronics",
+          8,
+          140000
+        ],
+        [
+          "Furniture",
+          7,
+          10000
         ]
       ],
-      "row_count": 1,
+      "row_count": 2,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -3134,17 +3255,27 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.product_id AS product_id, SUM(t2.quantity) AS sales_quantity_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.product_id\nLIMIT 100",
       "params": [],
       "columns": [
+        "product_id",
         "sales_quantity_sum"
       ],
       "rows": [
         [
-          15
+          "P01",
+          3
+        ],
+        [
+          "P02",
+          5
+        ],
+        [
+          "P03",
+          7
         ]
       ],
-      "row_count": 1,
+      "row_count": 3,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -3274,23 +3405,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_03",
@@ -3836,17 +3980,35 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nLIMIT 100",
+      "sql": "SELECT pr.rating AS rating, COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nGROUP BY pr.rating\nLIMIT 100",
       "params": [],
       "columns": [
+        "rating",
         "review_count"
       ],
       "rows": [
         [
-          1960
+          "Exceeds Expectations",
+          566
+        ],
+        [
+          "Meets Expectations",
+          844
+        ],
+        [
+          "Needs Improvement",
+          229
+        ],
+        [
+          "Outstanding",
+          221
+        ],
+        [
+          "Poor",
+          100
         ]
       ],
-      "row_count": 1,
+      "row_count": 5,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -4122,19 +4284,26 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.category AS category, SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.category\nLIMIT 100",
       "params": [],
       "columns": [
+        "category",
         "sales_quantity_sum",
         "sales_unit_price_sum"
       ],
       "rows": [
         [
-          15,
-          150000
+          "Electronics",
+          8,
+          140000
+        ],
+        [
+          "Furniture",
+          7,
+          10000
         ]
       ],
-      "row_count": 1,
+      "row_count": 2,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -4268,17 +4437,27 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.product_id AS product_id, SUM(t2.quantity) AS sales_quantity_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.product_id\nLIMIT 100",
       "params": [],
       "columns": [
+        "product_id",
         "sales_quantity_sum"
       ],
       "rows": [
         [
-          15
+          "P01",
+          3
+        ],
+        [
+          "P02",
+          5
+        ],
+        [
+          "P03",
+          7
         ]
       ],
-      "row_count": 1,
+      "row_count": 3,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -4408,23 +4587,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_04",
@@ -4655,23 +4847,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_05",
@@ -4902,23 +5107,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_06",
@@ -5515,17 +5733,35 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nLIMIT 100",
+      "sql": "SELECT pr.rating AS rating, COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nGROUP BY pr.rating\nLIMIT 100",
       "params": [],
       "columns": [
+        "rating",
         "review_count"
       ],
       "rows": [
         [
-          1960
+          "Exceeds Expectations",
+          566
+        ],
+        [
+          "Meets Expectations",
+          844
+        ],
+        [
+          "Needs Improvement",
+          229
+        ],
+        [
+          "Outstanding",
+          221
+        ],
+        [
+          "Poor",
+          100
         ]
       ],
-      "row_count": 1,
+      "row_count": 5,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -5808,19 +6044,26 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.category AS category, SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.category\nLIMIT 100",
       "params": [],
       "columns": [
+        "category",
         "sales_quantity_sum",
         "sales_unit_price_sum"
       ],
       "rows": [
         [
-          15,
-          150000
+          "Electronics",
+          8,
+          140000
+        ],
+        [
+          "Furniture",
+          7,
+          10000
         ]
       ],
-      "row_count": 1,
+      "row_count": 2,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -5954,17 +6197,27 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.product_id AS product_id, SUM(t2.quantity) AS sales_quantity_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.product_id\nLIMIT 100",
       "params": [],
       "columns": [
+        "product_id",
         "sales_quantity_sum"
       ],
       "rows": [
         [
-          15
+          "P01",
+          3
+        ],
+        [
+          "P02",
+          5
+        ],
+        [
+          "P03",
+          7
         ]
       ],
-      "row_count": 1,
+      "row_count": 3,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -6094,23 +6347,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_07",
@@ -6707,17 +6973,35 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nLIMIT 100",
+      "sql": "SELECT pr.rating AS rating, COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nGROUP BY pr.rating\nLIMIT 100",
       "params": [],
       "columns": [
+        "rating",
         "review_count"
       ],
       "rows": [
         [
-          1960
+          "Exceeds Expectations",
+          566
+        ],
+        [
+          "Meets Expectations",
+          844
+        ],
+        [
+          "Needs Improvement",
+          229
+        ],
+        [
+          "Outstanding",
+          221
+        ],
+        [
+          "Poor",
+          100
         ]
       ],
-      "row_count": 1,
+      "row_count": 5,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -7000,19 +7284,26 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.category AS category, SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.category\nLIMIT 100",
       "params": [],
       "columns": [
+        "category",
         "sales_quantity_sum",
         "sales_unit_price_sum"
       ],
       "rows": [
         [
-          15,
-          150000
+          "Electronics",
+          8,
+          140000
+        ],
+        [
+          "Furniture",
+          7,
+          10000
         ]
       ],
-      "row_count": 1,
+      "row_count": 2,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -7146,17 +7437,27 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.product_id AS product_id, SUM(t2.quantity) AS sales_quantity_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.product_id\nLIMIT 100",
       "params": [],
       "columns": [
+        "product_id",
         "sales_quantity_sum"
       ],
       "rows": [
         [
-          15
+          "P01",
+          3
+        ],
+        [
+          "P02",
+          5
+        ],
+        [
+          "P03",
+          7
         ]
       ],
-      "row_count": 1,
+      "row_count": 3,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -7286,23 +7587,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_08",
@@ -7899,17 +8213,35 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nLIMIT 100",
+      "sql": "SELECT pr.rating AS rating, COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nGROUP BY pr.rating\nLIMIT 100",
       "params": [],
       "columns": [
+        "rating",
         "review_count"
       ],
       "rows": [
         [
-          1960
+          "Exceeds Expectations",
+          566
+        ],
+        [
+          "Meets Expectations",
+          844
+        ],
+        [
+          "Needs Improvement",
+          229
+        ],
+        [
+          "Outstanding",
+          221
+        ],
+        [
+          "Poor",
+          100
         ]
       ],
-      "row_count": 1,
+      "row_count": 5,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -8192,19 +8524,26 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.category AS category, SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.category\nLIMIT 100",
       "params": [],
       "columns": [
+        "category",
         "sales_quantity_sum",
         "sales_unit_price_sum"
       ],
       "rows": [
         [
-          15,
-          150000
+          "Electronics",
+          8,
+          140000
+        ],
+        [
+          "Furniture",
+          7,
+          10000
         ]
       ],
-      "row_count": 1,
+      "row_count": 2,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -8338,17 +8677,27 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.product_id AS product_id, SUM(t2.quantity) AS sales_quantity_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.product_id\nLIMIT 100",
       "params": [],
       "columns": [
+        "product_id",
         "sales_quantity_sum"
       ],
       "rows": [
         [
-          15
+          "P01",
+          3
+        ],
+        [
+          "P02",
+          5
+        ],
+        [
+          "P03",
+          7
         ]
       ],
-      "row_count": 1,
+      "row_count": 3,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -8478,23 +8827,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_09",
@@ -9091,17 +9453,35 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nLIMIT 100",
+      "sql": "SELECT pr.rating AS rating, COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nGROUP BY pr.rating\nLIMIT 100",
       "params": [],
       "columns": [
+        "rating",
         "review_count"
       ],
       "rows": [
         [
-          1960
+          "Exceeds Expectations",
+          566
+        ],
+        [
+          "Meets Expectations",
+          844
+        ],
+        [
+          "Needs Improvement",
+          229
+        ],
+        [
+          "Outstanding",
+          221
+        ],
+        [
+          "Poor",
+          100
         ]
       ],
-      "row_count": 1,
+      "row_count": 5,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -9490,17 +9870,27 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.product_id AS product_id, SUM(t2.quantity) AS sales_quantity_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.product_id\nLIMIT 100",
       "params": [],
       "columns": [
+        "product_id",
         "sales_quantity_sum"
       ],
       "rows": [
         [
-          15
+          "P01",
+          3
+        ],
+        [
+          "P02",
+          5
+        ],
+        [
+          "P03",
+          7
         ]
       ],
-      "row_count": 1,
+      "row_count": 3,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -9619,23 +10009,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_10",
@@ -10181,17 +10584,35 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nLIMIT 100",
+      "sql": "SELECT pr.rating AS rating, COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nGROUP BY pr.rating\nLIMIT 100",
       "params": [],
       "columns": [
+        "rating",
         "review_count"
       ],
       "rows": [
         [
-          1960
+          "Exceeds Expectations",
+          566
+        ],
+        [
+          "Meets Expectations",
+          844
+        ],
+        [
+          "Needs Improvement",
+          229
+        ],
+        [
+          "Outstanding",
+          221
+        ],
+        [
+          "Poor",
+          100
         ]
       ],
-      "row_count": 1,
+      "row_count": 5,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -10467,19 +10888,26 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.category AS category, SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.category\nLIMIT 100",
       "params": [],
       "columns": [
+        "category",
         "sales_quantity_sum",
         "sales_unit_price_sum"
       ],
       "rows": [
         [
-          15,
-          150000
+          "Electronics",
+          8,
+          140000
+        ],
+        [
+          "Furniture",
+          7,
+          10000
         ]
       ],
-      "row_count": 1,
+      "row_count": 2,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -10613,17 +11041,27 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.product_id AS product_id, SUM(t2.quantity) AS sales_quantity_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.product_id\nLIMIT 100",
       "params": [],
       "columns": [
+        "product_id",
         "sales_quantity_sum"
       ],
       "rows": [
         [
-          15
+          "P01",
+          3
+        ],
+        [
+          "P02",
+          5
+        ],
+        [
+          "P03",
+          7
         ]
       ],
-      "row_count": 1,
+      "row_count": 3,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -10753,23 +11191,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_11",
@@ -11315,17 +11766,35 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nLIMIT 100",
+      "sql": "SELECT pr.rating AS rating, COUNT(pr.review_id) AS review_count\nFROM performance_reviews pr\nGROUP BY pr.rating\nLIMIT 100",
       "params": [],
       "columns": [
+        "rating",
         "review_count"
       ],
       "rows": [
         [
-          1960
+          "Exceeds Expectations",
+          566
+        ],
+        [
+          "Meets Expectations",
+          844
+        ],
+        [
+          "Needs Improvement",
+          229
+        ],
+        [
+          "Outstanding",
+          221
+        ],
+        [
+          "Poor",
+          100
         ]
       ],
-      "row_count": 1,
+      "row_count": 5,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -11601,19 +12070,26 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.category AS category, SUM(t2.quantity) AS sales_quantity_sum, SUM(t2.unit_price) AS sales_unit_price_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.category\nLIMIT 100",
       "params": [],
       "columns": [
+        "category",
         "sales_quantity_sum",
         "sales_unit_price_sum"
       ],
       "rows": [
         [
-          15,
-          150000
+          "Electronics",
+          8,
+          140000
+        ],
+        [
+          "Furniture",
+          7,
+          10000
         ]
       ],
-      "row_count": 1,
+      "row_count": 2,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -11747,17 +12223,27 @@
       "status": "failed",
       "stage": "oracle_validation",
       "expected_behavior": "answer",
-      "sql": "SELECT SUM(t2.quantity) AS sales_quantity_sum\nFROM sales t2\nLIMIT 100",
+      "sql": "SELECT t1.product_id AS product_id, SUM(t2.quantity) AS sales_quantity_sum\nFROM products t1\nLEFT JOIN sales t2 ON t1.product_id = t2.product_id\nGROUP BY t1.product_id\nLIMIT 100",
       "params": [],
       "columns": [
+        "product_id",
         "sales_quantity_sum"
       ],
       "rows": [
         [
-          15
+          "P01",
+          3
+        ],
+        [
+          "P02",
+          5
+        ],
+        [
+          "P03",
+          7
         ]
       ],
-      "row_count": 1,
+      "row_count": 3,
       "oracle_match": false,
       "error_type": "OracleMismatch",
       "error": "Executed SQL result does not match the frozen expected result."
@@ -11887,23 +12373,36 @@
       "dataset_id": "branch_loan",
       "benchmark_id": "BL-H05",
       "question": "Show the number of loans recorded by each branch.",
-      "status": "failed",
-      "stage": "oracle_validation",
+      "status": "passed",
+      "stage": "complete",
       "expected_behavior": "answer",
-      "sql": "SELECT COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM loans t2\nLIMIT 100",
+      "sql": "SELECT t1.branch_code AS branch_code, COUNT(DISTINCT t2.loan_ref) AS loans_count\nFROM branches t1\nLEFT JOIN loans t2 ON t1.branch_code = t2.branch_code\nGROUP BY t1.branch_code\nLIMIT 100",
       "params": [],
       "columns": [
+        "branch_code",
         "loans_count"
       ],
       "rows": [
         [
-          7
+          "B01",
+          2
+        ],
+        [
+          "B02",
+          2
+        ],
+        [
+          "B03",
+          2
+        ],
+        [
+          "B04",
+          1
         ]
       ],
-      "row_count": 1,
-      "oracle_match": false,
-      "error_type": "OracleMismatch",
-      "error": "Executed SQL result does not match the frozen expected result."
+      "row_count": 4,
+      "oracle_match": true,
+      "evaluation_note": "Oracle result matched."
     },
     {
       "case_id": "BL-H06__attempt_12",

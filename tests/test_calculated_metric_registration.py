@@ -1,7 +1,11 @@
 import unittest
 
-from ingestion.calculated_metrics import add_calculated_metric
+from ingestion.calculated_metrics import (
+    add_calculated_metric,
+    approve_calculated_metric,
+)
 from catalog.catalog_loader import validate_catalog
+from sql.query_plan import _metric_semantics_are_valid
 
 def make_catalog():
     approved_measure = {
@@ -85,7 +89,28 @@ class TestCalculatedMetricRegistration(unittest.TestCase):
             catalog["metrics"]["profit"]["approval_status"],
             "pending",
         )
+    def test_planner_rejects_pending_metric_and_accepts_approved_metric(self):
+        catalog = make_catalog()
 
+        add_calculated_metric(
+            catalog,
+            "profit",
+            "transactions",
+            "revenue - cost",
+            "sum",
+        )
+
+        # Pending calculated metrics must not be planner-valid.
+        self.assertFalse(
+            _metric_semantics_are_valid("profit", catalog)
+        )
+
+        # Approval should make the metric planner-valid.
+        approve_calculated_metric(catalog, "profit")
+
+        self.assertTrue(
+            _metric_semantics_are_valid("profit", catalog)
+        )
     def test_saves_expression_columns_and_aggregation(self):
         catalog = make_catalog()
 

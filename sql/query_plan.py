@@ -287,7 +287,9 @@ def _metric_semantics_are_valid(metric_name, catalog, visited=None):
 
     if metric is None:
         return False
-
+    approval_status = metric.get("approval_status")
+    if approval_status is not None and approval_status != "approved":
+        return False
     if metric.get("calculation") == "ratio":
         numerator_valid = _metric_semantics_are_valid(
             metric["numerator"], catalog, visited.copy()
@@ -365,10 +367,23 @@ def build_query_plan_schema(catalog=None):
                             "enum": sorted({
                                 operator
                                 for definition in catalog["filters"].values()
-                                for operator in definition["operators"]
+                                for operator in (
+                                    list(definition["operators"])
+                                    + (["in"] if definition.get("type", "string") == "string" else [])
+                                )
                             })
                         },
-                        "value": {"type": "string"}
+                        "value": {
+                            "anyOf": [
+                                {"type": "string"},
+                                {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                    "minItems": 1,
+                                    "uniqueItems": True,
+                                },
+                            ]
+                        }
                     },
                     "required": ["field", "operator", "value"],
                     "additionalProperties": False
@@ -1805,7 +1820,7 @@ def validate_query_plan(
             )
 
             if re.search(pattern, question_normalised):
-                filter_key = (field, "eq", normalised_value)
+                filter_key = (field, "eq", (normalised_value,))
 
                 if filter_key not in seen:
                     seen.add(filter_key)
@@ -1883,55 +1898,103 @@ def validate_query_plan(
             if grouping_value in placeholder_filter_values:
                 continue
 
-        if value is None or isinstance(value, bool):
-            raise ValueError(f"Empty filter value detected for {field}.")
+        if operator == "in":
+            if (
+                not isinstance(value, list)
+                or not value
+                or any(
+                    not isinstance(v, str) or not v.strip()
+                    for v in value
+                )
+            ):
+                raise ValueError(
+                    f"Invalid multi-value filter for {field}."
+                )
 
-        if isinstance(value, str) and not value.strip():
-            raise ValueError(f"Empty filter value detected for {field}.")
+            if len({v.strip().lower() for v in value}) != len(value):
+                raise ValueError(
+                    f"Duplicate values in multi-value filter for {field}."
+                )
 
-        value_normalised = re.sub(
-            r"[^a-z0-9]+", " ", str(value).lower()
-        ).strip()
+            values_to_validate = value
 
-        if not value_normalised:
-            raise ValueError("Invalid filter value.")
+        else:
+            if value is None or isinstance(value, bool):
+                raise ValueError(
+                    f"Empty filter value detected for {field}."
+                )
 
-        # Validate categorical values against the actual dataset.
+            if isinstance(value, str) and not value.strip():
+                raise ValueError(
+                    f"Empty filter value detected for {field}."
+                )
+
+            if not isinstance(value, str):
+                raise ValueError(
+                    f"Invalid filter value for {field}."
+                )
+
+            values_to_validate = [value]
+
         filter_definition = available_filters.get(field, {})
 
-        if filter_definition.get("type", "string") == "string":
-            allowed_values = filter_definition.get("allowed_values")
+        allowed_values = filter_definition.get("allowed_values")
 
-            if not allowed_values and catalog.get("database"):
-                from sql.plan_compiler import get_distinct_values
+        if (
+            filter_definition.get("type", "string") == "string"
+            and not allowed_values
+            and catalog.get("database")
+        ):
+            from sql.plan_compiler import get_distinct_values
 
-                allowed_values = get_distinct_values(field, catalog)
+            allowed_values = get_distinct_values(field, catalog)
 
-            if allowed_values:
-                normalised_allowed_values = {
-                    re.sub(
-                        r"[^a-z0-9]+", " ", str(allowed_value).lower()
-                    ).strip()
-                    for allowed_value in allowed_values
-                    if allowed_value is not None
-                }
+        normalised_allowed_values = None
 
-                if value_normalised not in normalised_allowed_values:
-                    raise ValueError(
-                        f"Invented filter: invalid categorical value "
-                        f"{field} = {value}"
-                    )
+        if allowed_values:
+            normalised_allowed_values = {
+                re.sub(
+                    r"[^a-z0-9]+", " ", str(v).lower()
+                ).strip()
+                for v in allowed_values
+                if v is not None
+            }
 
-        pattern = (
-            rf"(?<![a-z0-9]){re.escape(value_normalised)}(?![a-z0-9])"
-        )
+        normalised_values = []
 
-        if not re.search(pattern, question_normalised):
-            raise ValueError(
-                f"Invented filter detected: {field} = {value}"
+        for current_value in values_to_validate:
+            value_normalised = re.sub(
+                r"[^a-z0-9]+", " ", current_value.lower()
+            ).strip()
+
+            if not value_normalised:
+                raise ValueError("Invalid filter value.")
+
+            if (
+                normalised_allowed_values is not None
+                and value_normalised not in normalised_allowed_values
+            ):
+                raise ValueError(
+                    f"Invented filter: invalid categorical value "
+                    f"{field} = {current_value}"
+                )
+
+            pattern = (
+                rf"(?<![a-z0-9]){re.escape(value_normalised)}(?![a-z0-9])"
             )
 
-        filter_key = (field, operator, value_normalised)
+            if not re.search(pattern, question_normalised):
+                raise ValueError(
+                    f"Invented filter detected: {field} = {current_value}"
+                )
+
+            normalised_values.append(value_normalised)
+
+        filter_key = (
+            field,
+            operator,
+            tuple(normalised_values),
+        )
 
         if filter_key not in seen:
             seen.add(filter_key)
