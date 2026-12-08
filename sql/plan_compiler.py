@@ -602,9 +602,58 @@ def compile_query_plan(plan, catalog=None):
 
     if query_type == "aggregation" and not metrics:
         raise ValueError("Aggregation queries must contain at least one metric.")
-
     if query_type == "listing" and metrics:
         raise ValueError("Listing queries must not contain aggregation metrics.")
+
+    def is_aggregate_metric(metric_name, seen=None):
+        if seen is None:
+            seen = set()
+
+        if metric_name in seen:
+            return False
+
+        metric = catalog["metrics"].get(metric_name)
+        if not isinstance(metric, dict):
+            return False
+
+        seen = seen | {metric_name}
+
+        aggregation_types = {
+            "sum", "avg", "min", "max",
+            "count", "count_distinct",
+        }
+
+        if metric.get("aggregation") in aggregation_types:
+            return True
+
+        calculation = metric.get("calculation")
+
+        if calculation == "ratio":
+            dependencies = [
+                metric.get("numerator"),
+                metric.get("denominator"),
+            ]
+            return any(
+                isinstance(dependency, str)
+                and is_aggregate_metric(dependency, seen)
+                for dependency in dependencies
+            )
+
+        if calculation == "expression":
+            return metric.get("aggregation") in aggregation_types
+
+        return False
+
+    if query_type == "listing":
+        for item in order_by:
+            if isinstance(item, dict):
+                field = item.get("field")
+
+                if is_aggregate_metric(field):
+                    raise ValueError(
+                        "Listing queries cannot order by aggregate metrics."
+                    )
+
 
     if query_type == "listing" and not dimensions:
         raise ValueError("Listing queries must contain at least one dimension.")

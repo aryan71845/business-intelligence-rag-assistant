@@ -74,6 +74,93 @@ class TestPlanCompiler(unittest.TestCase):
         with self.assertRaises(ValueError):
             compile_query_plan(plan)
 
+    def test_listing_query_cannot_order_by_aggregate_metric(self):
+        plan = {
+            "query_type": "listing",
+            "metrics": [],
+            "filters": [],
+            "dimensions": ["category"],
+            "periods": [],
+            "order_by": [
+                {
+                    "field": "total_orders",
+                    "direction": "DESC",
+                }
+            ],
+            "limit": 5,
+        }
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Listing queries cannot order by aggregate metrics",
+        ):
+            compile_query_plan(plan)
+
+
+    def test_listing_query_cannot_order_by_ratio_metric(self):
+        catalog = get_catalog()
+        plan = {
+            "query_type": "listing",
+            "metrics": [],
+            "filters": [],
+            "dimensions": ["category"],
+            "periods": [],
+            "order_by": [
+                {
+                    "field": "cancellation_rate",
+                    "direction": "DESC",
+                }
+            ],
+            "limit": 5,
+        }
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Listing queries cannot order by aggregate metrics",
+        ):
+            compile_query_plan(plan, catalog=catalog)
+
+    def test_grouped_aggregation_can_use_ratio_metric(self):
+        catalog = get_catalog()
+        plan = {
+            "query_type": "aggregation",
+            "metrics": ["cancellation_rate"],
+            "filters": [],
+            "dimensions": ["category"],
+            "periods": [],
+            "order_by": [
+                {
+                    "field": "cancellation_rate",
+                    "direction": "DESC",
+                }
+            ],
+            "limit": 5,
+        }
+
+        sql, params = compile_query_plan(plan, catalog=catalog)
+
+        self.assertIn("GROUP BY", sql.upper())
+        self.assertIn("ORDER BY", sql.upper())
+
+
+    def test_listing_query_with_metrics_is_rejected(self):
+        catalog = get_catalog()
+        plan = {
+            "query_type": "listing",
+            "metrics": ["total_orders"],
+            "filters": [],
+            "dimensions": ["category"],
+            "periods": [],
+            "order_by": [],
+            "limit": 5,
+        }
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Listing queries must not contain aggregation metrics",
+        ):
+            compile_query_plan(plan, catalog=catalog)
+
     def test_unsupported_dimension_is_rejected(self):
         plan = {
             "metrics": ["total_orders"],
