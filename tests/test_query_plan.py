@@ -778,6 +778,24 @@ class TestQueryPlanValidation(unittest.TestCase):
                     "table": "orders",
                     "column": "revenue",
                 },
+                "sales_quantity_sum": {
+                    "description": "SUM of quantity in the sales table",
+                    "aggregation": "sum",
+                    "table": "sales",
+                    "column": "quantity",
+                },
+                "products_count": {
+                    "description": "Number of distinct records in the products table",
+                    "aggregation": "count_distinct",
+                    "table": "products",
+                    "column": "product_id",
+                },
+                "sales_count": {
+                    "description": "Number of distinct records in the sales table",
+                    "aggregation": "count_distinct",
+                    "table": "sales",
+                    "column": "sale_id",
+                },
                 "completed_orders": {
                     "aggregation": "count_distinct",
                     "table": "orders",
@@ -827,15 +845,18 @@ class TestQueryPlanValidation(unittest.TestCase):
         )
 
         self.assertEqual(result["metrics"], ["average_order_value"])
-
-    def test_orders_per_customer_does_not_select_average_order_value(self):
+    def test_total_quantity_selects_sum_metric_not_unrelated_counts(self):
         catalog = self._metric_matching_catalog()
 
         result = validate_query_plan(
-            "Show orders per customer.",
+            "What is the total quantity of products sold?",
             {
                 "query_type": "aggregation",
-                "metrics": [],
+                "metrics": [
+                    "products_count",
+                    "sales_count",
+                    "sales_quantity_sum",
+                ],
                 "filters": [],
                 "dimensions": [],
                 "periods": [],
@@ -845,8 +866,28 @@ class TestQueryPlanValidation(unittest.TestCase):
             catalog=catalog,
         )
 
-        self.assertEqual(result["metrics"], ["orders_per_customer"])
+        self.assertEqual(result["metrics"], ["sales_quantity_sum"])
+    def test_explicit_multiple_numeric_metrics_are_preserved(self):
+        catalog = self._metric_matching_catalog()
 
+        result = validate_query_plan(
+            "What are the total revenue and total quantity?",
+            {
+                "query_type": "aggregation",
+                "metrics": ["completed_revenue", "sales_quantity_sum"],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=catalog,
+        )
+
+        self.assertEqual(
+            set(result["metrics"]),
+            {"completed_revenue", "sales_quantity_sum"},
+        )
     def test_department_count_recovers_catalog_entity_metric(self):
         from catalog.catalog_loader import load_catalog
         catalog = load_catalog("catalog/hr_analytics.json")

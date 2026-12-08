@@ -1253,7 +1253,8 @@ def validate_query_plan(
             for term in metric_terms
         )
 
-        # Calculated metrics can be identified through their source columns.
+        # Calculated expression metrics can also be identified
+        # through their source columns.
         if calculation == "expression":
             expression_columns = definition.get("columns", [])
 
@@ -1290,6 +1291,30 @@ def validate_query_plan(
 
         if calculation == "ratio":
             aggregation_requested = field_mentioned
+
+        # Use source-column matching as a fallback only for numeric
+        # aggregations. Count metrics can share identifiers while
+        # representing different business meanings.
+        if (
+            not field_mentioned
+            and aggregation in {"sum", "avg", "min", "max"}
+            and aggregation_requested
+        ):
+            source_column = definition.get("column")
+
+            if source_column:
+                source_column_terms = re.findall(
+                    r"[a-z0-9]+",
+                    str(source_column).replace("_", " ").lower()
+                )
+
+                field_mentioned = bool(source_column_terms) and all(
+                    re.search(
+                        rf"\b{re.escape(term)}(?:s|es)?\b",
+                        question_normalised
+                    )
+                    for term in source_column_terms
+                )
 
         if field_mentioned and aggregation_requested:
             requested_metrics.append(metric_name)
