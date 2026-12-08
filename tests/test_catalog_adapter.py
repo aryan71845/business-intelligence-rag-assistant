@@ -4,7 +4,7 @@ import pandas as pd
 
 from ingestion.catalog_generator import generate_dataset_catalog
 from ingestion.catalog_adapter import build_query_catalog
-
+from sql.plan_compiler import build_from_clause
 
 class TestCatalogAdapter(unittest.TestCase):
 
@@ -185,5 +185,42 @@ class TestCatalogAdapter(unittest.TestCase):
             salary_profile["approval_status"],
             "pending"
         )
+    def test_parent_with_multiple_children_is_selected_as_root(self):
+        departments = pd.DataFrame({
+            "department_id": ["D1", "D2"],
+            "department_name": ["HR", "IT"],
+        })
+
+        employees = pd.DataFrame({
+            "employee_id": ["E1", "E2", "E3"],
+            "department_id": ["D1", "D1", "D2"],
+        })
+
+        payroll = pd.DataFrame({
+            "payroll_id": ["P1", "P2", "P3"],
+            "department_id": ["D1", "D2", "D2"],
+        })
+
+        generated = generate_dataset_catalog({
+            "departments": departments,
+            "employees": employees,
+            "payroll": payroll,
+        })
+
+        catalog = build_query_catalog(generated)
+
+        self.assertEqual(
+            catalog["default_settings"]["root_table"],
+            "departments",
+        )
+
+        from_clause = build_from_clause(
+            {"employees", "payroll"},
+            catalog,
+        )
+
+        self.assertIn("FROM departments", from_clause)
+        self.assertIn("LEFT JOIN employees", from_clause)
+        self.assertIn("LEFT JOIN payroll", from_clause)
 if __name__ == "__main__":
     unittest.main()

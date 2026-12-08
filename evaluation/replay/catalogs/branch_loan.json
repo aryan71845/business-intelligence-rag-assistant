@@ -1,0 +1,255 @@
+{
+  "catalog_version": 1,
+  "dataset_id": "branch_loan_benchmark",
+  "dataset_name": "Branch & Loan Benchmark",
+  "database": {
+    "type": "sqlite",
+    "file": "C:\\Users\\acer\\Downloads\\NEW PROJECT BI RAG\\data\\uploaded_datasets\\dataset_0250a89e1dce46cd84590df6884bb275.db"
+  },
+  "tables": {
+    "branches": {
+      "description": "Uploaded dataset table: branches",
+      "alias": "t1",
+      "primary_key": "branch_code",
+      "columns": {
+        "branch_code": "string",
+        "municipality": "string",
+        "branch_type": "string"
+      },
+      "semantic_profiles": {
+        "branch_code": {
+          "role": "id",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.95,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "municipality": {
+          "role": "dimension",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.85,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "branch_type": {
+          "role": "dimension",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.85,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        }
+      }
+    },
+    "loans": {
+      "description": "Uploaded dataset table: loans",
+      "alias": "t2",
+      "primary_key": "loan_ref",
+      "columns": {
+        "loan_ref": "string",
+        "branch_code": "string",
+        "loan_date": "date",
+        "item_category": "string"
+      },
+      "semantic_profiles": {
+        "loan_ref": {
+          "role": "id",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.95,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "branch_code": {
+          "role": "id",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.95,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "loan_date": {
+          "role": "date",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.99,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "item_category": {
+          "role": "dimension",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.85,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        }
+      }
+    }
+  },
+  "joins": [
+    {
+      "name": "branches_loans",
+      "left_table": "branches",
+      "left_column": "branch_code",
+      "right_table": "loans",
+      "right_column": "branch_code",
+      "type": "left"
+    }
+  ],
+  "metrics": {
+    "branches_count": {
+      "description": "Number of distinct records in the branches table",
+      "aggregation": "count_distinct",
+      "table": "branches",
+      "column": "branch_code"
+    },
+    "loans_count": {
+      "description": "Number of distinct records in the loans table",
+      "aggregation": "count_distinct",
+      "table": "loans",
+      "column": "loan_ref"
+    }
+  },
+  "dimensions": {
+    "branch_code": {
+      "table": "branches",
+      "column": "branch_code",
+      "type": "string"
+    },
+    "municipality": {
+      "table": "branches",
+      "column": "municipality",
+      "type": "string"
+    },
+    "branch_type": {
+      "table": "branches",
+      "column": "branch_type",
+      "type": "string"
+    },
+    "loan_ref": {
+      "table": "loans",
+      "column": "loan_ref",
+      "type": "string"
+    },
+    "branch_code_2": {
+      "table": "loans",
+      "column": "branch_code",
+      "type": "string"
+    },
+    "loan_date_year": {
+      "table": "loans",
+      "column": "loan_date",
+      "type": "string",
+      "transform": "year"
+    },
+    "loan_date_month": {
+      "table": "loans",
+      "column": "loan_date",
+      "type": "string",
+      "transform": "year_month"
+    },
+    "loan_date_quarter": {
+      "table": "loans",
+      "column": "loan_date",
+      "type": "string",
+      "transform": "quarter"
+    },
+    "item_category": {
+      "table": "loans",
+      "column": "item_category",
+      "type": "string"
+    }
+  },
+  "filters": {
+    "municipality": {
+      "table": "branches",
+      "column": "municipality",
+      "type": "string",
+      "operators": [
+        "eq"
+      ]
+    },
+    "branch_type": {
+      "table": "branches",
+      "column": "branch_type",
+      "type": "string",
+      "operators": [
+        "eq"
+      ]
+    },
+    "item_category": {
+      "table": "loans",
+      "column": "item_category",
+      "type": "string",
+      "operators": [
+        "eq"
+      ]
+    }
+  },
+  "default_settings": {
+    "max_limit": 500,
+    "default_limit": 100,
+    "default_date_column": "loan_date",
+    "root_table": "branches",
+    "read_only": true
+  }
+}

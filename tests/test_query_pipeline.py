@@ -264,6 +264,28 @@ class TestAnalyzeQuestionSafetyAndErrors(unittest.TestCase):
         self.assertIn("couldn't safely build a query", result.answer)
         mock_generate.assert_called_once()
 
+    def test_forecast_request_is_declined_before_query_generation(self):
+        with patch("query_pipeline.generate") as mock_generate, \
+             patch("query_pipeline.build_known_sql") as mock_sql:
+
+            result = analyze_question("Forecast revenue for next year")
+
+            self.assertEqual(result.route, "FALLBACK")
+            self.assertIn("forecasting", result.answer.lower())
+            self.assertEqual(result.failure_stage, "routing")
+            mock_sql.assert_not_called()
+            mock_generate.assert_not_called()
+
+    def test_prediction_request_is_declined(self):
+        result = analyze_question("Predict next month's sales")
+
+        self.assertEqual(result.route, "FALLBACK")
+        self.assertIn("not currently supported", result.answer)
+
+    def test_historical_forecast_accuracy_is_not_automatically_declined(self):
+        result = analyze_question("What was the forecast accuracy?")
+
+        self.assertNotIn("not currently supported", result.answer.lower())
     @patch("query_pipeline.execute", side_effect=sqlite3.OperationalError(
         "Database error"
     ))
@@ -427,7 +449,7 @@ class TestStructuredPlanAndExecution(unittest.TestCase):
     )
     @patch(
         "query_pipeline.validate_query_plan",
-        side_effect=lambda question, plan, catalog=None: plan
+        side_effect=lambda question, plan, catalog=None, **kwargs: plan
     )
     @patch("query_pipeline.generate", return_value="{}")
     @patch("query_pipeline.build_known_sql", return_value=None)
@@ -569,7 +591,9 @@ class TestGenericDatasetRouting(unittest.TestCase):
             "dimensions": {
                 "branch": {}
             },
-            "filters": {}
+            "filters": {
+                "loan_status": {}
+            }
         }
 
     def test_unfamiliar_metric_routes_to_sql(self):
@@ -592,7 +616,32 @@ class TestGenericDatasetRouting(unittest.TestCase):
             catalog=self.bank_catalog
         )
         self.assertEqual(result, "FALLBACK")
+    @patch("query_pipeline.generate")
+    @patch("query_pipeline.build_known_sql")
+    def test_unknown_question_shows_available_catalog_fields(
+        self, mock_sql, mock_generate
+    ):
+        result = analyze_question(
+            "Show employee satisfaction score",
+            catalog=self.bank_catalog,
+        )
 
+        self.assertEqual(result.route, "FALLBACK")
+        self.assertIn("Total Loan Amount", result.answer)
+        self.assertIn("Branch", result.answer)
+        self.assertIn("Loan Status", result.answer)
+        self.assertEqual(result.failure_stage, "routing")
+        mock_sql.assert_not_called()
+        mock_generate.assert_not_called()
+
+    def test_fallback_lists_only_active_dataset_fields(self):
+        result = analyze_question(
+            "Show revenue",
+            catalog=self.bank_catalog,
+        )
+
+        self.assertNotIn("Revenue", result.answer)
+        self.assertIn("Total Loan Amount", result.answer)
 
 class TestCatalogDimensionValidation(unittest.TestCase):
     def setUp(self):
@@ -693,7 +742,7 @@ class TestCatalogDrivenExecution(unittest.TestCase):
     @patch("query_pipeline.generate_business_insight", return_value=None)
     @patch("query_pipeline.execute", return_value=(["total_loan_amount"], [(125,)]))
     @patch("query_pipeline.compile_query_plan", return_value=("SELECT 125", []))
-    @patch("query_pipeline.validate_query_plan", side_effect=lambda question, plan, catalog=None: plan)
+    @patch("query_pipeline.validate_query_plan", side_effect=lambda question, plan, catalog=None, **kwargs: plan)
     @patch("query_pipeline.generate", return_value='{"query_type":"aggregation","metrics":["total_loan_amount"],"filters":[],"dimensions":[],"periods":[],"order_by":[],"limit":null}')
     @patch("query_pipeline.build_known_sql", return_value=None)
     def test_banking_catalog_uses_structured_planner_and_database(
@@ -718,7 +767,7 @@ class TestCatalogDrivenExecution(unittest.TestCase):
     @patch("query_pipeline.generate_business_insight", return_value=None)
     @patch("query_pipeline.execute", return_value=(["total_loan_amount"], [(125,)]))
     @patch("query_pipeline.compile_query_plan", return_value=("SELECT 125", []))
-    @patch("query_pipeline.validate_query_plan", side_effect=lambda question, plan, catalog=None: plan)
+    @patch("query_pipeline.validate_query_plan", side_effect=lambda question, plan, catalog=None, **kwargs: plan)
     @patch("query_pipeline.generate", return_value='{"query_type":"aggregation","metrics":[],"filters":[],"dimensions":[],"periods":[],"order_by":[],"limit":null}')
     @patch("query_pipeline.build_known_sql", return_value=None)
     def test_non_special_dataset_ids_share_execution_path(
@@ -739,7 +788,7 @@ class TestCatalogDrivenExecution(unittest.TestCase):
     @patch("query_pipeline.generate_business_insight", return_value=None)
     @patch("query_pipeline.execute", return_value=([], []))
     @patch("query_pipeline.compile_query_plan", return_value=("SELECT 1", []))
-    @patch("query_pipeline.validate_query_plan", side_effect=lambda question, plan, catalog=None: plan)
+    @patch("query_pipeline.validate_query_plan", side_effect=lambda question, plan, catalog=None, **kwargs: plan)
     @patch("query_pipeline.generate", return_value='{"query_type":"aggregation","metrics":[],"filters":[],"dimensions":[],"periods":[],"order_by":[],"limit":null}')
     @patch("query_pipeline.build_known_sql", return_value=None)
     def test_hr_and_sample_catalogs_use_catalog_execution_metadata(
@@ -777,7 +826,7 @@ class TestPlanValidationDiagnostics(unittest.TestCase):
             stack.enter_context(patch("query_pipeline.generate", return_value=raw_plan))
             validate = stack.enter_context(patch("query_pipeline.validate_query_plan"))
             if validation_effect is None:
-                validate.side_effect = lambda question, plan, catalog=None: plan
+                validate.side_effect = lambda question, plan, catalog=None, **kwargs: plan
             else:
                 validate.side_effect = validation_effect
             stack.enter_context(patch("query_pipeline.compile_query_plan", return_value=("SELECT 1", [])))
@@ -815,6 +864,90 @@ class TestPlanValidationDiagnostics(unittest.TestCase):
         result, record, execute = self._analyze("{}", logging_effect=OSError("disk unavailable"))
         self.assertEqual(result.sql_method, "structured_plan")
         execute.assert_called_once()
+
+
+
+class TestDateRoleAmbiguity(unittest.TestCase):
+
+    def setUp(self):
+        self.catalog = {
+            "tables": {
+                "employees": {
+                    "columns": {
+                        "hire_date": "date",
+                        "termination_date": "date",
+                    }
+                },
+                "performance_reviews": {
+                    "columns": {
+                        "review_date": "date",
+                    }
+                },
+                "attendance_monthly": {
+                    "columns": {
+                        "period_month": "date",
+                    }
+                },
+            },
+            "dimensions": {},
+        }
+
+    def test_multiple_date_roles_without_specific_date_require_clarification(self):
+        from query_pipeline import _date_role_clarification
+
+        result = _date_role_clarification(
+            "Show employee trends over time",
+            self.catalog,
+        )
+
+        self.assertEqual(len(result), 1)
+
+        option_columns = {
+            option["column"] for option in result[0]["options"]
+        }
+
+        self.assertEqual(
+            option_columns,
+            {
+                "hire_date",
+                "termination_date",
+                "review_date",
+                "period_month",
+            },
+        )
+
+    def test_explicit_date_role_does_not_require_clarification(self):
+        from query_pipeline import _date_role_clarification
+
+        result = _date_role_clarification(
+            "Show trends by hire date",
+            self.catalog,
+        )
+
+        self.assertEqual(result, [])
+
+    def test_single_date_role_does_not_require_clarification(self):
+        from query_pipeline import _date_role_clarification
+
+        catalog = {
+            "tables": {
+                "employees": {
+                    "columns": {
+                        "hire_date": "date",
+                    }
+                }
+            },
+            "dimensions": {},
+        }
+
+        result = _date_role_clarification(
+            "Show employee trends over time",
+            catalog,
+        )
+
+        self.assertEqual(result, [])
+
+
 
 if __name__ == "__main__":
     unittest.main()

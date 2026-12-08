@@ -146,6 +146,16 @@ def validate_catalog(catalog):
         if not isinstance(metric, dict):
             raise ValueError(f"Invalid metric: {metric_name}")
 
+        approval_status = metric.get("approval_status")
+
+        if (
+            approval_status is not None
+            and approval_status not in {"pending", "approved", "rejected"}
+        ):
+            raise ValueError(
+                f"Invalid approval status: {metric_name}"
+            )
+
         if (
             "aggregation" in metric
             and metric.get("calculation") != "expression"

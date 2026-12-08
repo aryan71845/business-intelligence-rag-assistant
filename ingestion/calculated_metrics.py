@@ -294,36 +294,206 @@ def add_calculated_metric(
     return metric_definition
 
 
-def approve_calculated_metric(catalog, metric_name):
-    """Approve a pending calculated metric."""
+
+def add_conditional_metric(
+    catalog,
+    metric_name,
+    table_name,
+    column_name,
+    aggregation,
+    condition_column,
+    condition_operator,
+    condition_value=None,
+    description=None,
+):
+    """Register a pending conditional aggregation metric."""
+
+    _validate_metric_registration(catalog, metric_name)
+
+    if aggregation not in (
+        "count", "count_distinct", "sum", "avg", "min", "max"
+    ):
+        raise ValueError(
+            "Aggregation must be one of: count, count_distinct, sum, avg, min, max."
+        )
+
+    table = catalog.get("tables", {}).get(table_name)
+
+    if not isinstance(table, dict):
+        raise ValueError(f"Unknown table: {table_name}")
+
+    columns = table.get("columns", {})
+
+    if column_name not in columns:
+        raise ValueError(f"Unknown metric column: {column_name}")
+
+    if condition_column not in columns:
+        raise ValueError(f"Unknown condition column: {condition_column}")
+
+    if aggregation in ("sum", "avg", "min", "max"):
+        profile = table.get("semantic_profiles", {}).get(column_name, {})
+
+        if not (
+            columns[column_name] in ("integer", "number", "float", "numeric")
+            and profile.get("role") == "measure"
+            and profile.get("field_approval", {}).get("role") == "approved"
+        ):
+            raise ValueError(
+                f"Column '{column_name}' must be an approved numeric measure."
+            )
+
+    if condition_operator == "eq":
+        if condition_value is None or isinstance(
+            condition_value, (dict, list, tuple, set)
+        ):
+            raise ValueError("Equality conditions require a scalar value.")
+
+        if isinstance(condition_value, float) and not math.isfinite(condition_value):
+            raise ValueError("Condition value must be finite.")
+
+    elif condition_operator == "is_not_null":
+        if condition_value is not None:
+            raise ValueError("IS NOT NULL conditions must not have a value.")
+
+    else:
+        raise ValueError("Condition operator must be eq or is_not_null.")
+
+    definition = {
+        "description": description or metric_name.replace("_", " ").title(),
+        "aggregation": aggregation,
+        "table": table_name,
+        "column": column_name,
+        "condition": {
+            "column": condition_column,
+            "operator": condition_operator,
+        },
+        "approval_status": "pending",
+    }
+
+    if condition_operator == "eq":
+        definition["condition"]["value"] = condition_value
+
+    catalog["metrics"][metric_name] = definition
+    return definition
+
+
+def add_ratio_metric(
+    catalog,
+    metric_name,
+    numerator,
+    denominator,
+    multiplier=1,
+    rounding=2,
+    description=None,
+):
+    """Register a pending ratio metric."""
+
+    _validate_metric_registration(catalog, metric_name)
+
+    metrics = catalog["metrics"]
+
+    if numerator not in metrics:
+        raise ValueError(f"Unknown numerator metric: {numerator}")
+
+    if denominator not in metrics:
+        raise ValueError(f"Unknown denominator metric: {denominator}")
+
+    if numerator == denominator:
+        raise ValueError("Numerator and denominator must be different metrics.")
+
+    if (
+        isinstance(multiplier, bool)
+        or not isinstance(multiplier, (int, float))
+        or not math.isfinite(multiplier)
+    ):
+        raise ValueError("Multiplier must be a finite number.")
+
+    if (
+        isinstance(rounding, bool)
+        or not isinstance(rounding, int)
+        or not 0 <= rounding <= 10
+    ):
+        raise ValueError("Rounding must be an integer between 0 and 10.")
+
+    definition = {
+        "description": description or metric_name.replace("_", " ").title(),
+        "calculation": "ratio",
+        "numerator": numerator,
+        "denominator": denominator,
+        "multiplier": multiplier,
+        "round": rounding,
+        "approval_status": "pending",
+    }
+
+    metrics[metric_name] = definition
+    return definition
+
+
+def _validate_metric_registration(catalog, metric_name):
+    if not isinstance(catalog, dict):
+        raise ValueError("Catalog must be a dictionary.")
+
+    if not isinstance(metric_name, str) or not metric_name.isidentifier():
+        raise ValueError("Metric name must be a valid identifier.")
+
+    metrics = catalog.get("metrics")
+
+    if not isinstance(metrics, dict):
+        raise ValueError("Catalog metrics section is missing or invalid.")
+
+    if metric_name in metrics:
+        raise ValueError(f"Metric already exists: {metric_name}")
+
+
+def approve_metric(catalog, metric_name):
+    """Approve a pending metric."""
 
     metrics = catalog.get("metrics", {})
     metric = metrics.get(metric_name)
 
-    if not metric:
+    if not isinstance(metric, dict):
         raise ValueError(f"Metric not found: {metric_name}")
 
     if metric.get("approval_status") != "pending":
         raise ValueError("Only pending metrics can be approved.")
 
-    metric["approval_status"] = "approved"
+    if metric.get("calculation") == "ratio":
+        for dependency_name in (
+            metric.get("numerator"),
+            metric.get("denominator"),
+        ):
+            dependency = metrics.get(dependency_name, {})
 
+            if dependency.get("approval_status") in ("pending", "rejected"):
+                raise ValueError(
+                    f"Dependency '{dependency_name}' must be approved first."
+                )
+
+    metric["approval_status"] = "approved"
     return metric
 
 
-def reject_calculated_metric(catalog, metric_name):
-    """Reject a pending calculated metric."""
+def reject_metric(catalog, metric_name):
+    """Reject a pending metric."""
 
     metrics = catalog.get("metrics", {})
     metric = metrics.get(metric_name)
 
-    if not metric:
+    if not isinstance(metric, dict):
         raise ValueError(f"Metric not found: {metric_name}")
 
     if metric.get("approval_status") != "pending":
         raise ValueError("Only pending metrics can be rejected.")
 
     metric["approval_status"] = "rejected"
-
     return metric
-    return catalog
+
+
+def approve_calculated_metric(catalog, metric_name):
+    """Backward-compatible alias."""
+    return approve_metric(catalog, metric_name)
+
+
+def reject_calculated_metric(catalog, metric_name):
+    """Backward-compatible alias."""
+    return reject_metric(catalog, metric_name)

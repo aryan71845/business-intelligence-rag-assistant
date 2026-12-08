@@ -1,0 +1,39 @@
+
+{
+  "cases": [
+    {
+      "case_id": "constructed_sample_total_orders_by_city",
+      "case_type": "constructed_regression_fixture",
+      "dataset_id": "sample_business_dataset",
+      "question": "Show total orders by city.",
+      "catalog_path": "catalog/sample_dataset.json",
+      "database_path": "business.db",
+      "raw_plan": {
+        "query_type": "aggregation",
+        "metrics": ["total_orders"],
+        "filters": [],
+        "dimensions": ["city"],
+        "periods": [],
+        "order_by": [],
+        "limit": 100
+      }
+    },
+    {
+      "case_id": "constructed_hr_employee_count_by_department",
+      "case_type": "constructed_regression_fixture",
+      "dataset_id": "hr_analytics",
+      "question": "Show employee count for each department.",
+      "catalog_path": "catalog/hr_analytics.json",
+      "database_path": "data/benchmarks/hr_analytics/hr_analytics.db",
+      "raw_plan": {
+        "query_type": "aggregation",
+        "metrics": ["employee_count"],
+        "filters": [],
+        "dimensions": ["department"],
+        "periods": [],
+        "order_by": [],
+        "limit": 100
+      }
+    }
+  ]
+}

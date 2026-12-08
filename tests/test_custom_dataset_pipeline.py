@@ -92,8 +92,8 @@ class TestCustomDatasetPipeline(unittest.TestCase):
                 ],
             )
 
-            self.assertIn("FROM loans", result.sql)
-            self.assertIn("JOIN branches", result.sql)
+            self.assertIn("FROM branches", result.sql)
+            self.assertIn("LEFT JOIN loans", result.sql)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,10 @@ import unittest
 from ingestion.calculated_metrics import (
     add_calculated_metric,
     approve_calculated_metric,
+    add_conditional_metric,
+    add_ratio_metric,
+    approve_metric,
+    reject_metric,
 )
 from sql.plan_compiler import compile_query_plan
 
@@ -290,6 +294,133 @@ class TestCalculatedMetricCompiler(unittest.TestCase):
             result = connection.execute(sql, params).fetchone()[0]
 
             self.assertEqual(result, 10)
+
+        finally:
+            connection.close()
+
+    def test_conditional_sum_returns_correct_result(self):
+        catalog = make_catalog()
+
+        add_conditional_metric(
+            catalog=catalog,
+            metric_name="north_revenue",
+            table_name="transactions",
+            column_name="revenue",
+            aggregation="sum",
+            condition_column="region",
+            condition_operator="eq",
+            condition_value="North",
+        )
+
+        approve_metric(catalog, "north_revenue")
+
+        sql, params = compile_query_plan(
+            make_plan("north_revenue"),
+            catalog=catalog,
+        )
+
+        connection = sqlite3.connect(":memory:")
+
+        try:
+            connection.execute("""
+                CREATE TABLE transactions (
+                    transaction_id INTEGER,
+                    revenue REAL,
+                    cost REAL,
+                    region TEXT
+                )
+            """)
+
+            connection.executemany(
+                """
+                INSERT INTO transactions
+                (transaction_id, revenue, cost, region)
+                VALUES (?, ?, ?, ?)
+                """,
+                [
+                    (1, 100, 40, "North"),
+                    (2, 50, 20, "North"),
+                    (3, 80, 30, "South"),
+                ],
+            )
+
+            result = connection.execute(sql, params).fetchone()[0]
+            self.assertEqual(result, 150)
+
+        finally:
+            connection.close()
+
+    def test_ratio_of_conditional_metrics_returns_correct_result(self):
+        catalog = make_catalog()
+
+        add_conditional_metric(
+            catalog=catalog,
+            metric_name="north_revenue",
+            table_name="transactions",
+            column_name="revenue",
+            aggregation="sum",
+            condition_column="region",
+            condition_operator="eq",
+            condition_value="North",
+        )
+
+        add_conditional_metric(
+            catalog=catalog,
+            metric_name="north_transactions",
+            table_name="transactions",
+            column_name="transaction_id",
+            aggregation="count_distinct",
+            condition_column="region",
+            condition_operator="eq",
+            condition_value="North",
+        )
+
+        approve_metric(catalog, "north_revenue")
+        approve_metric(catalog, "north_transactions")
+
+        add_ratio_metric(
+            catalog=catalog,
+            metric_name="north_average_revenue",
+            numerator="north_revenue",
+            denominator="north_transactions",
+            multiplier=1,
+            rounding=2,
+        )
+
+        approve_metric(catalog, "north_average_revenue")
+
+        sql, params = compile_query_plan(
+            make_plan("north_average_revenue"),
+            catalog=catalog,
+        )
+
+        connection = sqlite3.connect(":memory:")
+
+        try:
+            connection.execute("""
+                CREATE TABLE transactions (
+                    transaction_id INTEGER,
+                    revenue REAL,
+                    cost REAL,
+                    region TEXT
+                )
+            """)
+
+            connection.executemany(
+                """
+                INSERT INTO transactions
+                (transaction_id, revenue, cost, region)
+                VALUES (?, ?, ?, ?)
+                """,
+                [
+                    (1, 100, 40, "North"),
+                    (2, 50, 20, "North"),
+                    (3, 80, 30, "South"),
+                ],
+            )
+
+            result = connection.execute(sql, params).fetchone()[0]
+            self.assertEqual(result, 75.0)
 
         finally:
             connection.close()

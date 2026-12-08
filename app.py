@@ -27,6 +27,8 @@ from ingestion.semantic_clarification import (
 
 from ingestion.calculated_metrics import (
     add_calculated_metric,
+    add_conditional_metric,
+    add_ratio_metric,
     approve_calculated_metric,
     reject_calculated_metric,
 )
@@ -625,7 +627,33 @@ with st.sidebar:
                             raise ValueError(
                                 "The saved catalog and database paths do not match."
                             )
+                        # Repair saved LEFT JOIN orientation for the root table.
+                        root_table = catalog.get(
+                            "default_settings", {}
+                        ).get("root_table")
 
+                        joins_changed = False
+
+                        for join in catalog.get("joins", []):
+                            if (
+                                join.get("type", "inner").lower() == "left"
+                                and join.get("right_table") == root_table
+                            ):
+                                join["left_table"], join["right_table"] = (
+                                    join["right_table"],
+                                    join["left_table"],
+                                )
+                                join["left_column"], join["right_column"] = (
+                                    join["right_column"],
+                                    join["left_column"],
+                                )
+                                joins_changed = True
+
+                        if joins_changed:
+                            update_dataset_catalog(
+                                selected_saved_dataset_id,
+                                catalog,
+                            )
                         st.session_state["active_custom_catalog"] = catalog
                         st.session_state["active_custom_dataset_path"] = str(
                             database_path
@@ -1370,6 +1398,11 @@ st.markdown(
     "and business performance."
 )
 
+if "resume_question_text" in st.session_state:
+    st.session_state["question_input"] = st.session_state.pop(
+        "resume_question_text"
+    )
+
 question = st.text_input(
     "Your question",
     placeholder=f"e.g. What was the business performance in March {current_year}?",
@@ -1492,7 +1525,10 @@ if (
                 analysis = analyze_question(
                     question,
                     provider=selected_llm_provider,
-                    catalog=active_catalog
+                    catalog=active_catalog,
+                    selected_date_role=st.session_state.get(
+                        "selected_date_role"
+                    ),
                 )
             except Exception as e:
                 st.error(
@@ -1509,10 +1545,33 @@ if (
                 analysis.clarification_requests or []
             )
 
-            if clarification_requests:
+            date_requests = [
+                request
+                for request in clarification_requests
+                if request.get("type") == "date_role"
+            ]
+
+            semantic_requests = [
+                request
+                for request in clarification_requests
+                if request.get("type") != "date_role"
+            ]
+
+            if date_requests:
+                st.session_state[
+                    "pending_date_clarification"
+                ] = date_requests[0]
+
+                st.session_state[
+                    "pending_date_question"
+                ] = question
+
+                st.rerun()
+
+            if semantic_requests:
                 st.session_state[
                     "pending_semantic_clarifications"
-                ] = clarification_requests
+                ] = semantic_requests
 
                 st.session_state[
                     "pending_semantic_question"
@@ -1522,7 +1581,8 @@ if (
 
             route = analysis.route.upper()
 
-            route = analysis.route.upper()
+            st.session_state.pop("selected_date_role", None)
+
             generated_sql = analysis.sql
             answer = analysis.answer
             business_insight = analysis.insight
@@ -1690,6 +1750,60 @@ if (
                         file_name="business_analysis.csv",
                         mime="text/csv"
                     )
+
+# ---------------- PENDING DATE CLARIFICATION ----------------
+
+pending_date_request = st.session_state.get(
+    "pending_date_clarification"
+)
+
+if pending_date_request:
+    st.subheader("Date Field Confirmation")
+
+    st.info(pending_date_request["question"])
+
+    date_options = pending_date_request["options"]
+
+    with st.form("date_clarification_form"):
+        selected_date = st.selectbox(
+            "Select the date field",
+            options=date_options,
+            format_func=lambda option: (
+                f"{option['table']}.{option['column']}"
+            ),
+        )
+
+        date_submitted = st.form_submit_button(
+            "Confirm and continue",
+            type="primary",
+        )
+
+    if date_submitted:
+        original_question = st.session_state.get(
+            "pending_date_question",
+            "",
+        )
+
+        st.session_state["selected_date_role"] = {
+            "table": selected_date["table"],
+            "column": selected_date["column"],
+        }
+
+        st.session_state["resume_question_text"] = original_question
+
+        st.session_state.pop(
+            "pending_date_clarification",
+            None,
+        )
+
+        st.session_state.pop(
+            "pending_date_question",
+            None,
+        )
+
+        st.session_state["resume_question"] = True
+
+        st.rerun()
 
 # ---------------- PENDING SEMANTIC CLARIFICATION ----------------
 
@@ -1909,12 +2023,242 @@ if active_catalog and active_dataset_id:
                 except Exception as error:
                     st.error(f"Could not create metric: {error}")
 
+
+    # ---------------- CREATE CONDITIONAL METRIC ----------------
+
+    with st.expander("Create a conditional metric", expanded=False):
+
+        metric_tables = list(active_catalog.get("tables", {}).keys())
+
+        if not metric_tables:
+            st.warning("No tables are available in this dataset.")
+
+        else:
+            # Keep table selection OUTSIDE the form.
+            # This allows Streamlit to rerun when the table changes.
+            conditional_table = st.selectbox(
+                "Select table",
+                options=metric_tables,
+                key="conditional_metric_table",
+            )
+
+            conditional_columns = list(
+                active_catalog["tables"][conditional_table]
+                .get("columns", {})
+                .keys()
+            )
+
+            if not conditional_columns:
+                st.warning("No columns are available in this table.")
+
+            else:
+                with st.form("create_conditional_metric_form"):
+
+                    conditional_name = st.text_input(
+                        "Metric name",
+                        placeholder="completed_revenue",
+                    )
+
+                    conditional_description = st.text_input(
+                        "Description",
+                        placeholder="Revenue from completed orders",
+                    )
+
+                    conditional_column = st.selectbox(
+                        "Column to aggregate",
+                        options=conditional_columns,
+                        key=f"conditional_metric_column_{conditional_table}",
+                    )
+
+                    conditional_aggregation = st.selectbox(
+                        "Aggregation",
+                        options=[
+                            "count",
+                            "count_distinct",
+                            "sum",
+                            "avg",
+                            "min",
+                            "max",
+                        ],
+                        format_func=lambda value: value.upper(),
+                    )
+
+                    condition_column = st.selectbox(
+                        "Condition column",
+                        options=conditional_columns,
+                        key=f"conditional_condition_column_{conditional_table}",
+                    )
+
+                    condition_operator = st.selectbox(
+                        "Condition",
+                        options=["eq", "is_not_null"],
+                        format_func=lambda value: (
+                            "Equals" if value == "eq"
+                            else "Is not null"
+                        ),
+                    )
+
+                    condition_value = st.text_input(
+                        "Condition value",
+                        placeholder="Completed",
+                    )
+
+                    create_conditional = st.form_submit_button(
+                        "Create conditional metric",
+                        type="primary",
+                    )
+
+                if create_conditional:
+
+                    try:
+                        updated_catalog = copy.deepcopy(active_catalog)
+
+                        add_conditional_metric(
+                            catalog=updated_catalog,
+                            metric_name=conditional_name.strip(),
+                            table_name=conditional_table,
+                            column_name=conditional_column,
+                            aggregation=conditional_aggregation,
+                            condition_column=condition_column,
+                            condition_operator=condition_operator,
+                            condition_value=(
+                                condition_value.strip()
+                                if condition_operator == "eq"
+                                else None
+                            ),
+                            description=(
+                                conditional_description.strip() or None
+                            ),
+                        )
+
+                        updated_record = update_dataset_catalog(
+                            active_dataset_id,
+                            updated_catalog,
+                        )
+
+                        st.session_state[
+                            "active_custom_catalog"
+                        ] = updated_record["catalog"]
+
+                        st.success(
+                            f"Conditional metric '{conditional_name.strip()}' "
+                            "created and submitted for approval."
+                        )
+
+                        st.rerun()
+
+                    except Exception as error:
+                        st.error(
+                            f"Could not create conditional metric: {error}"
+                        )
+
+
+    # ---------------- CREATE RATIO METRIC ----------------
+
+    with st.expander("Create a ratio metric", expanded=False):
+
+        available_ratio_metrics = [
+            name
+            for name, definition in active_catalog.get("metrics", {}).items()
+            if definition.get("approval_status") in (None, "approved")
+        ]
+
+        if len(available_ratio_metrics) < 2:
+            st.info(
+                "At least two approved metrics are required "
+                "to create a ratio metric."
+            )
+
+        else:
+            with st.form("create_ratio_metric_form"):
+
+                ratio_name = st.text_input(
+                    "Metric name",
+                    placeholder="average_order_value",
+                )
+
+                ratio_description = st.text_input(
+                    "Description",
+                    placeholder="Revenue per completed order",
+                )
+
+                numerator = st.selectbox(
+                    "Numerator",
+                    options=available_ratio_metrics,
+                )
+
+                denominator = st.selectbox(
+                    "Denominator",
+                    options=available_ratio_metrics,
+                    index=1,
+                )
+
+                multiplier = st.number_input(
+                    "Multiplier",
+                    min_value=0.000001,
+                    value=1.0,
+                    step=1.0,
+                )
+
+                rounding = st.number_input(
+                    "Decimal places",
+                    min_value=0,
+                    max_value=10,
+                    value=2,
+                    step=1,
+                )
+
+                create_ratio = st.form_submit_button(
+                    "Create ratio metric",
+                    type="primary",
+                )
+
+            if create_ratio:
+
+                try:
+                    updated_catalog = copy.deepcopy(active_catalog)
+
+                    add_ratio_metric(
+                        catalog=updated_catalog,
+                        metric_name=ratio_name.strip(),
+                        numerator=numerator,
+                        denominator=denominator,
+                        multiplier=multiplier,
+                        rounding=rounding,
+                        description=ratio_description.strip() or None,
+                    )
+
+                    updated_record = update_dataset_catalog(
+                        active_dataset_id,
+                        updated_catalog,
+                    )
+
+                    st.session_state[
+                        "active_custom_catalog"
+                    ] = updated_record["catalog"]
+
+                    st.success(
+                        f"Ratio metric '{ratio_name.strip()}' "
+                        "created and submitted for approval."
+                    )
+
+                    st.rerun()
+
+                except Exception as error:
+                    st.error(
+                        f"Could not create ratio metric: {error}"
+                    )
+
     # ---------------- REVIEW METRICS ----------------
 
     calculated_metrics = {
         name: definition
         for name, definition in active_catalog.get("metrics", {}).items()
-        if definition.get("calculation") == "expression"
+        if definition.get("approval_status") in (
+            "pending",
+            "approved",
+            "rejected",
+        )
     }
 
     if calculated_metrics:
@@ -1943,15 +2287,9 @@ if active_catalog and active_dataset_id:
                         definition.get("description", "")
                     )
 
-                    st.code(
-                        f"{definition['table']}: "
-                        f"{definition['expression']}"
-                    )
+                    st.write("Metric definition:")
 
-                    st.caption(
-                        f"Aggregation: "
-                        f"{definition['aggregation'].upper()}"
-                    )
+                    st.json(definition)
 
                     approve_col, reject_col = st.columns(2)
 

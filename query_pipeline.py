@@ -21,6 +21,7 @@ from sql.text_to_sql import (
 from sql.query_plan import (
     build_query_plan_schema,
     build_query_plan_prompt,
+    sanitize_query_plan_filters,
     validate_query_plan,
 )
 from sql.plan_compiler import compile_query_plan
@@ -360,12 +361,86 @@ def route_question(question: str, catalog=None) -> str:
     return "FALLBACK"
 
 
+def _available_catalog_options(catalog):
+    """Build a concise list of fields supported by the active dataset."""
+    sections = (
+        ("metrics", "Metrics"),
+        ("dimensions", "Dimensions"),
+        ("filters", "Filters"),
+    )
+
+    available = []
+
+    for key, label in sections:
+        values = catalog.get(key, {})
+        if isinstance(values, dict) and values:
+            names = ", ".join(
+                name.replace("_", " ").title()
+                for name in sorted(values)
+            )
+            available.append(f"{label}: {names}")
+
+    if not available:
+        return "No catalog metrics, dimensions, or filters are configured."
+
+    return "Available fields in this dataset:\n" + "\n".join(available)
+
+
+def _date_role_clarification(question, catalog):
+    """Ask which date field to use when a time-based question is ambiguous."""
+    temporal_intent = re.search(
+        r"\b(?:trend|trends|over time|monthly|annually|yearly|"
+        r"quarterly|by month|by year|by quarter|month over month|"
+        r"year over year|time series)\b",
+        question,
+        flags=re.IGNORECASE,
+    )
+
+    if not temporal_intent:
+        return []
+
+    date_columns = []
+
+    for table_name, table in catalog.get("tables", {}).items():
+        for column_name, column_type in table.get("columns", {}).items():
+            if str(column_type).lower() in {
+                "date", "datetime", "timestamp"
+            }:
+                date_columns.append({
+                    "table": table_name,
+                    "column": column_name,
+                    "label": column_name.replace("_", " ").title(),
+                })
+
+    if len(date_columns) <= 1:
+        return []
+
+    question_lower = question.lower()
+
+    explicitly_named = [
+        item for item in date_columns
+        if re.search(
+            rf"\b{re.escape(item['column'].replace('_', ' '))}\b",
+            question_lower,
+        )
+    ]
+
+    if explicitly_named:
+        return []
+
+    return [{
+        "type": "date_role",
+        "question": "Which date field should I use for this analysis?",
+        "options": date_columns,
+    }]
+
 
 def analyze_question(
     question: str,
     provider: str | None = None,
     catalog_path=None,
     catalog=None,
+    selected_date_role=None,
 ) -> QueryResult:
     """Run the selected route and return values rather than console text/files."""
 
@@ -382,14 +457,62 @@ def analyze_question(
             answer="I can only answer business-analysis questions. Database modification and instruction-manipulation requests are not supported.",
         )
 
+    # Forecasting and future prediction are not supported.
+    forecast_pattern = (
+        r"\b(?:forecast(?:ing)?|predict(?:ion|ions|ive|ed|ing)?|"
+        r"project(?:ion|ions|ed|ing)?)\b"
+    )
+    historical_forecast_pattern = (
+        r"\b(?:accuracy|accuracies|error|errors|variance|"
+        r"historical|historically|actual\s+vs\.?\s+forecast)\b"
+    )
+
+    if (
+        re.search(forecast_pattern, question, flags=re.IGNORECASE)
+        and not re.search(
+            historical_forecast_pattern,
+            question,
+            flags=re.IGNORECASE,
+        )
+    ):
+        return QueryResult(
+            route="FALLBACK",
+            answer=(
+                "Forecasting and future predictions are not currently "
+                "supported. I can analyze historical data and explain "
+                "trends using the available dataset."
+            ),
+            failure_stage="routing",
+        )
+
     failure_stage = "routing"
     route = route_question(question, catalog=catalog)
+
+    date_clarifications = []
+
+    if selected_date_role is None:
+        date_clarifications = _date_role_clarification(
+            question,
+            catalog,
+        )
+
+    if date_clarifications:
+        return QueryResult(
+            route=route,
+            answer="Which date field should I use for this analysis?",
+            clarification_requests=date_clarifications,
+            failure_stage="clarification",
+        )
 
     if route == "FALLBACK":
         return QueryResult(
             route=route,
-            answer=("I can answer questions about the business data, metrics, "
-                    "definitions, and visualizations available in this project."),
+            answer=(
+                "I couldn't match your question to the active dataset. "
+                "Please try asking about one of these available fields.\n\n"
+                + _available_catalog_options(catalog)
+            ),
+            failure_stage="routing",
         )
 
     if route == "RAG":
@@ -497,7 +620,15 @@ def analyze_question(
                 raise
 
             try:
-                plan = validate_query_plan(question, plan, catalog=catalog)
+                plan = sanitize_query_plan_filters(
+                    question, plan, catalog=catalog
+                )
+                plan = validate_query_plan(
+                    question,
+                    plan,
+                    catalog=catalog,
+                    selected_date_role=selected_date_role,
+                )
             except Exception as exc:
                 _safe_record_plan_validation("failed", type(exc).__name__)
                 raise
@@ -548,7 +679,15 @@ def analyze_question(
             db_path=str(_catalog_database_path(catalog)),
             allowed_tables=set(catalog.get("tables", {})),
         )
-    except (sqlite3.Error, TimeoutError, ValueError):
+    except (sqlite3.Error, TimeoutError, ValueError) as exc:
+        import traceback
+
+        print("\n========== SQL EXECUTION ERROR ==========")
+        print(f"Error type: {type(exc).__name__}")
+        print(f"Error message: {exc}")
+        traceback.print_exc()
+        print("=========================================\n")
+
         return QueryResult(
             route=route,
             answer=("I couldn't safely run that analysis. "

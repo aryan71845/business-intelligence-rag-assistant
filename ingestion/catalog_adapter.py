@@ -208,12 +208,12 @@ def build_query_catalog(
 
         joins.append({
             "name": _safe_identifier(
-                f"{child_table}_{parent_table}"
+                f"{parent_table}_{child_table}"
             ),
-            "left_table": child_table,
-            "left_column": child_column,
-            "right_table": parent_table,
-            "right_column": parent_column,
+            "left_table": parent_table,
+            "left_column": parent_column,
+            "right_table": child_table,
+            "right_column": child_column,
             "type": "left",
         })
 

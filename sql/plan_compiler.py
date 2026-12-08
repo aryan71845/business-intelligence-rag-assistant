@@ -147,6 +147,26 @@ def get_metric_expression(name, catalog, params):
     if not metric:
         raise ValueError(f"Unsupported metric: {name}")
 
+    approval_status = metric.get("approval_status")
+
+    if (
+        approval_status is not None
+        and approval_status != "approved"
+    ):
+        raise ValueError(
+            f"Metric '{name}' must be approved before execution."
+        )
+
+    approval_status = metric.get("approval_status")
+
+    if (
+        approval_status is not None
+        and approval_status != "approved"
+    ):
+        raise ValueError(
+            f"Metric '{name}' must be approved before execution."
+        )
+
     if metric.get("calculation") == "ratio":
         numerator = get_metric_expression(
             metric["numerator"], catalog, params
@@ -159,7 +179,7 @@ def get_metric_expression(name, catalog, params):
         rounding = metric.get("round", 2)
 
         return (
-            f"ROUND({multiplier}.0 * ({numerator}) / "
+            f"ROUND({multiplier} * ({numerator}) / "
             f"NULLIF(({denominator}), 0), {rounding})"
         )
     if metric.get("calculation") == "expression":
@@ -221,16 +241,20 @@ def get_metric_expression(name, catalog, params):
         operator = condition.get("operator")
 
         if operator == "is_not_null":
+            expression = (
+                f"CASE WHEN {condition_column} IS NOT NULL "
+                f"THEN {expression}"
+            )
+
+            if aggregation == "sum":
+                expression += " ELSE 0"
+
+            expression += " END"
+
             if aggregation == "count_distinct":
-                expression = (
-                    f"CASE WHEN {condition_column} IS NOT NULL "
-                    f"THEN {expression} END"
-                )
                 return f"COUNT(DISTINCT {expression})"
 
-            raise ValueError(
-                "IS NOT NULL conditions currently support count_distinct only."
-            )
+            return f"{function}({expression})"
 
         if operator == "eq":
             params.append(condition["value"])

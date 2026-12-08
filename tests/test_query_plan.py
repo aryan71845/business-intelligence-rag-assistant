@@ -4,7 +4,10 @@ from ingestion.calculated_metrics import (
     add_calculated_metric,
     approve_calculated_metric,
 )
-from sql.query_plan import validate_query_plan
+from sql.query_plan import (
+    sanitize_query_plan_filters,
+    validate_query_plan,
+)
 
 
 class TestQueryPlanValidation(unittest.TestCase):
@@ -453,6 +456,107 @@ class TestQueryPlanValidation(unittest.TestCase):
             "order_by": [],
             "limit": 100,
         }
+
+    def test_sanitiser_drops_unmentioned_model_generated_filter(self):
+        catalog = self._filter_test_catalog()
+        plan = self._empty_plan()
+        plan["filters"] = [{
+            "field": "employment_status", "operator": "eq", "value": "Active",
+        }]
+
+        result = sanitize_query_plan_filters(
+            "Show workforce by employment status.", plan, catalog=catalog
+        )
+
+        self.assertEqual(result["filters"], [])
+        self.assertEqual(len(plan["filters"]), 1)
+
+    def test_sanitiser_drops_ranking_word_as_categorical_filter(self):
+        catalog = self._filter_test_catalog()
+        plan = self._empty_plan("aggregation")
+        plan["dimensions"] = ["department_name"]
+        plan["filters"] = [{
+            "field": "department_name", "operator": "eq", "value": "highest",
+        }]
+
+        result = sanitize_query_plan_filters(
+            "Which departments have the highest average salaries?",
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertEqual(result["filters"], [])
+
+    def test_sanitiser_drops_catalog_identifier_as_filter_value(self):
+        catalog = self._filter_test_catalog()
+        plan = self._empty_plan()
+        plan["filters"] = [{
+            "field": "department_name", "operator": "eq", "value": "department_name",
+        }]
+
+        result = sanitize_query_plan_filters(
+            "Show employees by department.", plan, catalog=catalog
+        )
+
+        self.assertEqual(result["filters"], [])
+
+    def test_sanitiser_preserves_explicit_valid_categorical_filter(self):
+        catalog = self._filter_test_catalog()
+        plan = self._empty_plan()
+        plan["filters"] = [{
+            "field": "department_name", "operator": "eq", "value": "Engineering",
+        }]
+
+        result = sanitize_query_plan_filters(
+            "Show employees in Engineering.", plan, catalog=catalog
+        )
+
+        self.assertEqual(result["filters"], plan["filters"])
+
+    def test_sanitiser_leaves_numeric_filters_unchanged(self):
+        catalog = self._filter_test_catalog()
+        plan = self._empty_plan()
+        plan["filters"] = [{
+            "field": "salary", "operator": "gt", "value": "100000",
+        }]
+
+        result = sanitize_query_plan_filters(
+            "List employees earning more than 100000.", plan, catalog=catalog
+        )
+
+        self.assertEqual(result["filters"], plan["filters"])
+    def test_sanitiser_drops_unrequested_malformed_numeric_filter(self):
+        catalog = self._filter_test_catalog()
+        plan = self._empty_plan()
+        plan["filters"] = [{
+            "field": "salary",
+            "operator": "gt",
+            "value": ">= 1000",
+        }]
+
+        result = sanitize_query_plan_filters(
+            "What was the average salary for Engineering in 2025?",
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertEqual(result["filters"], [])
+    def test_sanitiser_preserves_explicit_unsupported_value_for_validator(self):
+        catalog = self._filter_test_catalog()
+        plan = self._empty_plan()
+        plan["filters"] = [{
+            "field": "department_name", "operator": "eq", "value": "Atlantis",
+        }]
+
+        result = sanitize_query_plan_filters(
+            "Show employees in Atlantis.", plan, catalog=catalog
+        )
+
+        self.assertEqual(result["filters"], plan["filters"])
+        with self.assertRaisesRegex(ValueError, "invalid categorical value"):
+            validate_query_plan(
+                "Show employees in Atlantis.", result, catalog=catalog
+            )
 
     def test_listing_recovers_omitted_filter(self):
         catalog = self._filter_test_catalog()
@@ -1367,6 +1471,51 @@ class TestGroupingPlaceholderFilterValidation(unittest.TestCase):
                     result["periods"][0].get("date_column"),
                     expected_column,
                 )
+
+    def test_qualified_table_column_grouping_is_detected(self):
+        catalog = {
+            "dataset_id": "custom_dataset",
+            "tables": {
+                "departments": {
+                    "primary_key": "department_id",
+                    "columns": {
+                        "department_id": "integer",
+                        "department_name": "string",
+                    },
+                },
+            },
+            "metrics": {},
+            "dimensions": {
+                "department_name": {
+                    "table": "departments",
+                    "column": "department_name",
+                },
+            },
+            "filters": {},
+            "joins": [],
+            "date_columns": {},
+        }
+
+        plan = {
+            "query_type": "aggregation",
+            "metrics": ["count_departments"],
+            "filters": [],
+            "dimensions": [],
+            "periods": [],
+            "order_by": [],
+            "limit": 100,
+        }
+
+        result = validate_query_plan(
+            "Show count for each departments.department_name.",
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertIn(
+            "department_name",
+            result["dimensions"],
+        )
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,458 @@
+{
+  "catalog_version": 1,
+  "dataset_id": "retail_sales_benchmark",
+  "dataset_name": "Retail Sales Benchmark",
+  "database": {
+    "type": "sqlite",
+    "file": "C:\\Users\\acer\\Downloads\\NEW PROJECT BI RAG\\evaluation\\reports\\.benchmark_databases\\retail_sales.db"
+  },
+  "tables": {
+    "products": {
+      "description": "Uploaded dataset table: products",
+      "alias": "t1",
+      "primary_key": "product_id",
+      "columns": {
+        "product_id": "string",
+        "product_name": "string",
+        "category": "string"
+      },
+      "semantic_profiles": {
+        "product_id": {
+          "role": "id",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.95,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "product_name": {
+          "role": "dimension",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.85,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "category": {
+          "role": "dimension",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.85,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        }
+      }
+    },
+    "sales": {
+      "description": "Uploaded dataset table: sales",
+      "alias": "t2",
+      "primary_key": "sale_id",
+      "columns": {
+        "sale_id": "string",
+        "store_id": "string",
+        "product_id": "string",
+        "sale_date": "date",
+        "quantity": "integer",
+        "unit_price": "integer"
+      },
+      "semantic_profiles": {
+        "sale_id": {
+          "role": "id",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.95,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "store_id": {
+          "role": "id",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.95,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "product_id": {
+          "role": "id",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.95,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "sale_date": {
+          "role": "date",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.99,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "quantity": {
+          "role": "measure",
+          "default_aggregation": "sum",
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.65,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "unit_price": {
+          "role": "measure",
+          "default_aggregation": "avg",
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.65,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        }
+      }
+    },
+    "stores": {
+      "description": "Uploaded dataset table: stores",
+      "alias": "t3",
+      "primary_key": "store_id",
+      "columns": {
+        "store_id": "string",
+        "city": "string",
+        "region": "string"
+      },
+      "semantic_profiles": {
+        "store_id": {
+          "role": "id",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.95,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "city": {
+          "role": "dimension",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.85,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        },
+        "region": {
+          "role": "dimension",
+          "default_aggregation": null,
+          "unit": null,
+          "percentage_scale": null,
+          "better_direction": null,
+          "confidence": 0.85,
+          "approval_status": "pending",
+          "field_approval": {
+            "role": "pending",
+            "default_aggregation": "pending",
+            "unit": "pending",
+            "percentage_scale": "pending",
+            "better_direction": "pending"
+          }
+        }
+      }
+    }
+  },
+  "joins": [
+    {
+      "name": "products_sales",
+      "left_table": "products",
+      "left_column": "product_id",
+      "right_table": "sales",
+      "right_column": "product_id",
+      "type": "left"
+    },
+    {
+      "name": "stores_sales",
+      "left_table": "stores",
+      "left_column": "store_id",
+      "right_table": "sales",
+      "right_column": "store_id",
+      "type": "left"
+    }
+  ],
+  "metrics": {
+    "products_count": {
+      "description": "Number of distinct records in the products table",
+      "aggregation": "count_distinct",
+      "table": "products",
+      "column": "product_id"
+    },
+    "sales_count": {
+      "description": "Number of distinct records in the sales table",
+      "aggregation": "count_distinct",
+      "table": "sales",
+      "column": "sale_id"
+    },
+    "sales_quantity_sum": {
+      "description": "SUM of quantity in the sales table",
+      "aggregation": "sum",
+      "table": "sales",
+      "column": "quantity"
+    },
+    "sales_quantity_avg": {
+      "description": "AVG of quantity in the sales table",
+      "aggregation": "avg",
+      "table": "sales",
+      "column": "quantity"
+    },
+    "sales_quantity_min": {
+      "description": "MIN of quantity in the sales table",
+      "aggregation": "min",
+      "table": "sales",
+      "column": "quantity"
+    },
+    "sales_quantity_max": {
+      "description": "MAX of quantity in the sales table",
+      "aggregation": "max",
+      "table": "sales",
+      "column": "quantity"
+    },
+    "sales_unit_price_sum": {
+      "description": "SUM of unit_price in the sales table",
+      "aggregation": "sum",
+      "table": "sales",
+      "column": "unit_price"
+    },
+    "sales_unit_price_avg": {
+      "description": "AVG of unit_price in the sales table",
+      "aggregation": "avg",
+      "table": "sales",
+      "column": "unit_price"
+    },
+    "sales_unit_price_min": {
+      "description": "MIN of unit_price in the sales table",
+      "aggregation": "min",
+      "table": "sales",
+      "column": "unit_price"
+    },
+    "sales_unit_price_max": {
+      "description": "MAX of unit_price in the sales table",
+      "aggregation": "max",
+      "table": "sales",
+      "column": "unit_price"
+    },
+    "stores_count": {
+      "description": "Number of distinct records in the stores table",
+      "aggregation": "count_distinct",
+      "table": "stores",
+      "column": "store_id"
+    }
+  },
+  "dimensions": {
+    "product_id": {
+      "table": "products",
+      "column": "product_id",
+      "type": "string"
+    },
+    "product_name": {
+      "table": "products",
+      "column": "product_name",
+      "type": "string"
+    },
+    "category": {
+      "table": "products",
+      "column": "category",
+      "type": "string"
+    },
+    "sale_id": {
+      "table": "sales",
+      "column": "sale_id",
+      "type": "string"
+    },
+    "store_id": {
+      "table": "sales",
+      "column": "store_id",
+      "type": "string"
+    },
+    "product_id_2": {
+      "table": "sales",
+      "column": "product_id",
+      "type": "string"
+    },
+    "sale_date_year": {
+      "table": "sales",
+      "column": "sale_date",
+      "type": "string",
+      "transform": "year"
+    },
+    "sale_date_month": {
+      "table": "sales",
+      "column": "sale_date",
+      "type": "string",
+      "transform": "year_month"
+    },
+    "sale_date_quarter": {
+      "table": "sales",
+      "column": "sale_date",
+      "type": "string",
+      "transform": "quarter"
+    },
+    "store_id_2": {
+      "table": "stores",
+      "column": "store_id",
+      "type": "string"
+    },
+    "city": {
+      "table": "stores",
+      "column": "city",
+      "type": "string"
+    },
+    "region": {
+      "table": "stores",
+      "column": "region",
+      "type": "string"
+    }
+  },
+  "filters": {
+    "product_name": {
+      "table": "products",
+      "column": "product_name",
+      "type": "string",
+      "operators": [
+        "eq"
+      ]
+    },
+    "category": {
+      "table": "products",
+      "column": "category",
+      "type": "string",
+      "operators": [
+        "eq"
+      ]
+    },
+    "quantity": {
+      "table": "sales",
+      "column": "quantity",
+      "type": "integer",
+      "operators": [
+        "eq",
+        "gt",
+        "gte",
+        "lt",
+        "lte"
+      ]
+    },
+    "unit_price": {
+      "table": "sales",
+      "column": "unit_price",
+      "type": "integer",
+      "operators": [
+        "eq",
+        "gt",
+        "gte",
+        "lt",
+        "lte"
+      ]
+    },
+    "city": {
+      "table": "stores",
+      "column": "city",
+      "type": "string",
+      "operators": [
+        "eq"
+      ]
+    },
+    "region": {
+      "table": "stores",
+      "column": "region",
+      "type": "string",
+      "operators": [
+        "eq"
+      ]
+    }
+  },
+  "default_settings": {
+    "max_limit": 500,
+    "default_limit": 100,
+    "default_date_column": "sale_date",
+    "root_table": "products",
+    "read_only": true
+  }
+}

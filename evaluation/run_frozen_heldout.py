@@ -18,6 +18,10 @@ import re
 import sqlite3
 import sys
 import time
+import os
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit, urlunsplit
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
@@ -30,7 +34,42 @@ BENCHMARK_PATH = BASE_DIR / "evaluation" / "frozen_heldout_questions.json"
 REPORT_DIR = BASE_DIR / "evaluation" / "reports"
 TOLERANCE = 0.01
 DATASET_NAMES = {"hr_analytics", "retail_sales", "branch_loan"}
+def _preflight_ollama() -> None:
+    """Abort benchmark execution if Ollama or the configured model is unavailable."""
+    generate_url = os.getenv(
+        "OLLAMA_URL",
+        "http://127.0.0.1:11434/api/generate",
+    )
+    parsed = urlsplit(generate_url)
+    tags_url = urlunsplit(
+        (parsed.scheme, parsed.netloc, "/api/tags", "", "")
+    )
+    model = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
 
+    request = urllib.request.Request(tags_url, method="GET")
+
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise RuntimeError(
+            f"Ollama preflight failed at {tags_url}. "
+            "Start Ollama and verify the server is reachable."
+        ) from exc
+
+    available_models = {
+        item.get("name")
+        for item in payload.get("models", [])
+        if isinstance(item, dict)
+    }
+
+    if model not in available_models:
+        raise RuntimeError(
+            f"Ollama is reachable, but model '{model}' is not installed. "
+            f"Available models: {sorted(available_models)}"
+        )
+
+    print(f"Ollama preflight passed: {model}")
 
 def _load_json(path: Path) -> dict:
     with path.open("r", encoding="utf-8") as stream:
@@ -375,6 +414,9 @@ def _oracle_check(item: dict, database_path: Path) -> bool:
 
 
 def run(provider: str, selected_dataset: str | None = None, dry_run: bool = False) -> dict:
+    if provider == "ollama" and not dry_run:
+        _preflight_ollama()
+
     from query_pipeline import analyze_question
     from llm_provider import (
         set_benchmark_context,
