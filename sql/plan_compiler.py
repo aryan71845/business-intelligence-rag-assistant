@@ -591,6 +591,7 @@ def compile_query_plan(plan, catalog=None):
     metrics = plan.get("metrics")
     filters = plan.get("filters")
     dimensions = plan.get("dimensions")
+    distinct_dimensions = plan.get("distinct_dimensions", [])
     periods = plan.get("periods")
     order_by = plan.get("order_by")
     limit = plan.get("limit")
@@ -600,8 +601,19 @@ def compile_query_plan(plan, catalog=None):
     if not isinstance(metrics, list):
         raise ValueError("Metrics must be a list.")
 
-    if query_type == "aggregation" and not metrics:
-        raise ValueError("Aggregation queries must contain at least one metric.")
+    if (
+        query_type == "aggregation"
+        and not metrics
+        and not distinct_dimensions
+    ):
+        raise ValueError(
+            "Aggregation queries must contain a metric or distinct dimension."
+        )
+
+    if query_type == "listing" and distinct_dimensions:
+        raise ValueError(
+            "Listing queries cannot contain distinct dimensions."
+        )
     if query_type == "listing" and metrics:
         raise ValueError("Listing queries must not contain aggregation metrics.")
 
@@ -676,6 +688,19 @@ def compile_query_plan(plan, catalog=None):
     if not isinstance(non_null_dimensions, list):
         raise ValueError("Non-null dimensions must be a list.")
 
+    if not isinstance(distinct_dimensions, list):
+        raise ValueError("Distinct dimensions must be a list.")
+
+    if any(
+        not isinstance(dimension, str)
+        or dimension not in catalog["dimensions"]
+        for dimension in distinct_dimensions
+    ):
+        raise ValueError("Unsupported distinct dimension.")
+
+    if len(set(distinct_dimensions)) != len(distinct_dimensions):
+        raise ValueError("Duplicate distinct dimensions are not allowed.")
+
     if len(set(metrics)) != len(metrics):
         raise ValueError("Duplicate metrics are not allowed.")
 
@@ -740,6 +765,16 @@ def compile_query_plan(plan, catalog=None):
             and condition.get("operator") == "is_not_null"
         ):
             having_parts.append(f"{metric} > 0")
+
+    for dimension in distinct_dimensions:
+        definition = catalog["dimensions"][dimension]
+        expression = get_dimension_expression(dimension, catalog)
+
+        select_parts.append(
+            f"COUNT(DISTINCT {expression}) AS distinct_{dimension}"
+        )
+
+        required_tables.add(definition["table"])
 
     for item in having:
         if not isinstance(item, dict):

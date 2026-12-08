@@ -396,6 +396,13 @@ def build_query_plan_schema(catalog=None):
                     "enum": dimensions
                 }
             },
+            "distinct_dimensions": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": dimensions
+                }
+            },
             "periods": {
                 "type": "array",
                 "items": {
@@ -500,7 +507,16 @@ EXTRACTION RULES:
    minimum, maximum, listing, comparison, or ranking.
 
 4. Every aggregation query MUST contain at least one valid
-   metric. For count questions, select the appropriate
+   metric or one distinct_dimensions entry.
+
+   When the user explicitly asks for the number of different,
+   distinct, or unique values of a dimension, select that
+   catalog dimension in distinct_dimensions.
+
+   Do not add that dimension to the grouping dimensions
+   unless the user separately requests a grouped result.
+
+   For ordinary record-count questions, select the appropriate
    COUNT metric available in the catalog.
 
 5. Listing queries MUST NOT contain aggregation metrics.
@@ -937,6 +953,44 @@ def validate_query_plan(
                 for date_role in matching_date_roles
             ):
                 requested_groupings.add(dimension)
+    # Resolve requests to group records by individual calendar dates.
+    raw_date_grouping_intent = bool(re.search(
+        r"\b(?:each|every|per)\s+dates?\b"
+        r"|\bdate[- ]wise\b"
+        r"|\bdaily\b",
+        question_normalised,
+    ))
+
+    if raw_date_grouping_intent:
+        date_columns = catalog.get("date_columns", {})
+
+        if selected_role:
+            raw_date_roles = [selected_role]
+        else:
+            raw_date_roles = [
+                definition
+                for definition in date_columns.values()
+                if any(
+                    re.search(
+                        rf"\b{re.escape(keyword.lower())}\b",
+                        question_normalised,
+                    )
+                    for keyword in definition.get("keywords", [])
+                )
+            ]
+
+        # Resolve only an unambiguous date role.
+        if len(raw_date_roles) == 1:
+            date_role = raw_date_roles[0]
+
+            for dimension, definition in available_dimensions.items():
+                if (
+                    definition.get("table") == date_role.get("table")
+                    and definition.get("column") == date_role.get("column")
+                    and definition.get("transform") is None
+                ):
+                    requested_groupings.add(dimension)
+                    break
     # When a count question compares multiple explicitly mentioned values
     # of the same categorical field, group by its matching catalog dimension
     # instead of applying contradictory equality filters.
@@ -1019,7 +1073,49 @@ def validate_query_plan(
             )
         )
     )
+    # Detect explicit requests to count distinct values of a dimension.
+    requested_distinct_dimensions = set()
 
+    distinct_intent = bool(re.search(
+        r"\b(?:different|distinct|unique)\b",
+        question_normalised,
+    ))
+
+    if count_intent and distinct_intent:
+        for dimension, definition in available_dimensions.items():
+            candidates = {
+                dimension.replace("_", " ").lower(),
+                str(definition.get("column", "")).replace("_", " ").lower(),
+            }
+
+            candidates.update(
+                re.sub(r"[^a-z0-9]+", " ", alias.lower()).strip()
+                for alias in definition.get("aliases", [])
+                if isinstance(alias, str)
+            )
+
+            for candidate in candidates:
+                if not candidate:
+                    continue
+
+                variants = {candidate}
+
+                if candidate.endswith("y"):
+                    variants.add(candidate[:-1] + "ies")
+                elif candidate.endswith(("s", "x", "z", "ch", "sh")):
+                    variants.add(candidate + "es")
+                else:
+                    variants.add(candidate + "s")
+
+                for variant in variants:
+                    pattern = (
+                        rf"\b(?:different|distinct|unique)\s+"
+                        rf"{re.escape(variant)}\b"
+                    )
+
+                    if re.search(pattern, question_normalised):
+                        requested_distinct_dimensions.add(dimension)
+                        break
     requested_listing_dimensions = set()
 
     if listing_intent:
@@ -1140,7 +1236,7 @@ def validate_query_plan(
 
     requested_dimensions = (
         requested_groupings | requested_listing_dimensions
-    )
+    ) - requested_distinct_dimensions
 
 
     def dimension_mention_position(dimension):
@@ -1169,7 +1265,6 @@ def validate_query_plan(
                 positions.append(match.start())
 
         return min(positions) if positions else len(question_normalised)
-
 
     plan["dimensions"] = sorted(
         requested_dimensions,
@@ -1412,15 +1507,33 @@ def validate_query_plan(
         and _metric_semantics_are_valid(metric, catalog)
     ]
 
+    plan["distinct_dimensions"] = sorted(
+        requested_distinct_dimensions
+    )
+
     if listing_intent:
         plan["query_type"] = "listing"
         plan["metrics"] = []
+        plan["distinct_dimensions"] = []
     else:
         plan["query_type"] = "aggregation"
+
+        if requested_distinct_dimensions:
+            requested_metrics = [
+                metric
+                for metric in requested_metrics
+                if catalog["metrics"][metric].get("aggregation")
+                not in {"count", "count_distinct"}
+            ]
+            valid_llm_metrics = [
+                metric
+                for metric in valid_llm_metrics
+                if catalog["metrics"][metric].get("aggregation")
+                not in {"count", "count_distinct"}
+            ]
+
         plan["metrics"] = (
-            requested_metrics
-            if requested_metrics
-            else valid_llm_metrics
+            requested_metrics if requested_metrics else valid_llm_metrics
         )
 
     # Preserve explicit cardinality thresholds as aggregate predicates. The

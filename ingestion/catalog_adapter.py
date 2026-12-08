@@ -290,6 +290,18 @@ def build_query_catalog(
 
             # Date columns get standard date transformations.
             if data_type == "date":
+                # Preserve the raw date as a dimension for
+                # grouping by individual dates.
+                dimension_name = _make_unique_name(
+                    column_name,
+                    dimensions,
+                )
+
+                dimensions[dimension_name] = {
+                    "table": table_name,
+                    "column": column_name,
+                    "type": "date",
+                }
                 for suffix, transform in (
                     ("year", "year"),
                     ("month", "year_month"),
@@ -381,6 +393,27 @@ def build_query_catalog(
     default_date_column = (
         date_columns[0][1] if len(date_columns) == 1 else None
     )
+    # Build date-role metadata for planner date resolution.
+    date_column_metadata = {}
+
+    for table_name, column_name in date_columns:
+        date_name = _make_unique_name(
+            f"{table_name}_{column_name}",
+            date_column_metadata,
+        )
+
+        keywords = [
+            column_name.replace("_", " ").lower(),
+        ]
+
+        if len(date_columns) == 1:
+            keywords.append("date")
+
+        date_column_metadata[date_name] = {
+            "table": table_name,
+            "column": column_name,
+            "keywords": list(dict.fromkeys(keywords)),
+        }
 
     catalog = {
         "catalog_version": 1,
@@ -395,6 +428,7 @@ def build_query_catalog(
         "metrics": metrics,
         "dimensions": dimensions,
         "filters": filters,
+        "date_columns": date_column_metadata,
         "default_settings": {
             "max_limit": max_limit,
             "default_limit": min(100, max_limit),

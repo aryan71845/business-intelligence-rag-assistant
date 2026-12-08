@@ -195,6 +195,11 @@
       "column": "branch_code",
       "type": "string"
     },
+    "loan_date": {
+      "table": "loans",
+      "column": "loan_date",
+      "type": "date"
+    },
     "loan_date_year": {
       "table": "loans",
       "column": "loan_date",
@@ -242,6 +247,16 @@
       "type": "string",
       "operators": [
         "eq"
+      ]
+    }
+  },
+  "date_columns": {
+    "loans_loan_date": {
+      "table": "loans",
+      "column": "loan_date",
+      "keywords": [
+        "loan date",
+        "date"
       ]
     }
   },

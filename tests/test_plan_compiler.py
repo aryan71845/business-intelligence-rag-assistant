@@ -358,8 +358,58 @@ class TestPlanCompilerAdditional(unittest.TestCase):
         plan = self.base_plan()
         plan["metrics"] = []
 
-        with self.assertRaisesRegex(ValueError, "at least one metric"):
+        with self.assertRaisesRegex(
+            ValueError,
+            "metric or distinct dimension",
+        ):
             compile_query_plan(plan)
+    def test_distinct_dimension_compiles_without_metrics(self):
+        plan = self.base_plan()
+        plan["metrics"] = []
+        plan["distinct_dimensions"] = ["city"]
+
+        sql, params = compile_query_plan(plan)
+
+        self.assertIn("COUNT(DISTINCT", sql.upper())
+        self.assertIn("DISTINCT_CITY", sql.upper())
+        self.assertNotIn("GROUP BY", sql.upper())
+        self.assertIn("FROM CUSTOMERS", sql.upper())
+
+    def test_grouped_distinct_dimension_compiles(self):
+        plan = self.base_plan()
+        plan["metrics"] = []
+        plan["dimensions"] = ["segment"]
+        plan["distinct_dimensions"] = ["city"]
+
+        sql, params = compile_query_plan(plan)
+
+        self.assertIn("COUNT(DISTINCT", sql.upper())
+        self.assertIn("DISTINCT_CITY", sql.upper())
+        self.assertIn("GROUP BY", sql.upper())
+        self.assertIn("SEGMENT", sql.upper())
+
+    def test_unsupported_distinct_dimension_is_rejected(self):
+        plan = self.base_plan()
+        plan["metrics"] = []
+        plan["distinct_dimensions"] = ["unknown_dimension"]
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Unsupported distinct dimension",
+        ):
+            compile_query_plan(plan)
+
+    def test_duplicate_distinct_dimensions_are_rejected(self):
+        plan = self.base_plan()
+        plan["metrics"] = []
+        plan["distinct_dimensions"] = ["city", "city"]
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Duplicate distinct dimensions",
+        ):
+            compile_query_plan(plan)
+
     def test_listing_query_compiles_without_metrics(self):
         plan = self.base_plan()
         plan["query_type"] = "listing"

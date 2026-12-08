@@ -303,6 +303,51 @@ class TestQueryPlanValidation(unittest.TestCase):
         self.assertIn("review_year", result["dimensions"])
         self.assertNotIn("hire_year", result["dimensions"])
 
+    def test_each_date_request_groups_by_raw_date_dimension(self):
+        from catalog.catalog_loader import load_catalog
+
+        catalog = load_catalog(
+            "evaluation/replay/catalogs/branch_loan.json"
+        )
+
+        # Provide the raw-date metadata expected from the updated adapter.
+        catalog["dimensions"]["loan_date"] = {
+            "table": "loans",
+            "column": "loan_date",
+            "type": "date",
+        }
+
+        catalog["date_columns"] = {
+            "loans_loan_date": {
+                "table": "loans",
+                "column": "loan_date",
+                "keywords": ["loan date", "date"],
+            },
+        }
+
+        question = "Show the number of loans recorded on each date."
+
+        plan = {
+            "query_type": "aggregation",
+            "metrics": [],
+            "filters": [],
+            "dimensions": [],
+            "periods": [],
+            "order_by": [],
+            "limit": None,
+        }
+
+        result = validate_query_plan(
+            question,
+            plan,
+            catalog=catalog,
+        )
+
+        self.assertIn("loan_date", result["dimensions"])
+        self.assertNotIn("loan_date_year", result["dimensions"])
+        self.assertNotIn("loan_date_month", result["dimensions"])
+        self.assertNotIn("loan_date_quarter", result["dimensions"])
+
     def test_invented_city_filter_is_rejected(self):
         question = "Show cancellation rate by city."
 
@@ -970,7 +1015,152 @@ class TestQueryPlanValidation(unittest.TestCase):
             "metric": "review_count", "operator": "gt", "value": 1,
         }])
 
+    def test_explicit_distinct_dimension_request_is_detected(self):
+        catalog = {
+            "dataset_id": "generic_test",
+            "tables": {
+                "locations": {
+                    "columns": {
+                        "location_id": "integer",
+                        "municipality": "string",
+                    },
+                },
+            },
+            "metrics": {
+                "location_count": {
+                    "aggregation": "count_distinct",
+                    "table": "locations",
+                    "column": "location_id",
+                },
+            },
+            "dimensions": {
+                "location_id": {
+                    "table": "locations",
+                    "column": "location_id",
+                },
+                "municipality": {
+                    "table": "locations",
+                    "column": "municipality",
+                },
+            },
+            "filters": {},
+            "date_columns": {},
+        }
 
+        result = validate_query_plan(
+            "How many different municipalities have locations?",
+            {
+                "query_type": "aggregation",
+                "metrics": ["location_count"],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=catalog,
+        )
+
+        self.assertEqual(
+            result["distinct_dimensions"],
+            ["municipality"],
+        )
+        self.assertEqual(result["metrics"], [])
+        self.assertNotIn("municipality", result["dimensions"])
+
+    def test_ordinary_count_does_not_become_distinct_dimension(self):
+        catalog = {
+            "dataset_id": "generic_test",
+            "tables": {
+                "locations": {
+                    "columns": {
+                        "location_id": "integer",
+                    },
+                },
+            },
+            "metrics": {
+                "location_count": {
+                    "aggregation": "count_distinct",
+                    "table": "locations",
+                    "column": "location_id",
+                },
+            },
+            "dimensions": {
+                "location_id": {
+                    "table": "locations",
+                    "column": "location_id",
+                },
+            },
+            "filters": {},
+            "date_columns": {},
+        }
+
+        result = validate_query_plan(
+            "How many locations are there?",
+            {
+                "query_type": "aggregation",
+                "metrics": ["location_count"],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=catalog,
+        )
+
+        self.assertEqual(result["distinct_dimensions"], [])
+        self.assertEqual(result["metrics"], ["location_count"])
+    def test_distinct_dimension_preserves_requested_grouping(self):
+        catalog = {
+            "dataset_id": "generic_test",
+            "tables": {
+                "customers": {
+                    "columns": {
+                        "customer_id": "integer",
+                        "region": "string",
+                    },
+                },
+            },
+            "metrics": {
+                "customer_count": {
+                    "aggregation": "count_distinct",
+                    "table": "customers",
+                    "column": "customer_id",
+                },
+            },
+            "dimensions": {
+                "customer_id": {
+                    "table": "customers",
+                    "column": "customer_id",
+                    "aliases": ["customer", "customers"],
+                },
+                "region": {
+                    "table": "customers",
+                    "column": "region",
+                },
+            },
+            "filters": {},
+            "date_columns": {},
+        }
+
+        result = validate_query_plan(
+            "How many different customers are there by region?",
+            {
+                "query_type": "aggregation",
+                "metrics": ["customer_count"],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=catalog,
+        )
+
+        self.assertEqual(result["distinct_dimensions"], ["customer_id"])
+        self.assertEqual(result["dimensions"], ["region"])
+        self.assertEqual(result["metrics"], [])
 class TestGroupedNumericMetricPlanning(unittest.TestCase):
     def setUp(self):
         self.catalog = {
