@@ -39,6 +39,62 @@ def _with_entity_count_capabilities(catalog):
                 "table": table_name,
                 "column": primary_key,
             })
+
+    # Derive distinct counts for entities represented by foreign-key
+    # values in related tables.
+    for join in result.get("joins", []):
+        left_table = join.get("left_table")
+        right_table = join.get("right_table")
+        left_column = join.get("left_column")
+        right_column = join.get("right_column")
+
+        left_definition = result.get("tables", {}).get(left_table, {})
+        right_definition = result.get("tables", {}).get(right_table, {})
+
+        left_primary_key = left_definition.get("primary_key")
+        right_primary_key = right_definition.get("primary_key")
+
+        related_entity = None
+
+        if (
+            left_column == left_primary_key
+            and right_column in right_definition.get("columns", {})
+            and right_column != right_primary_key
+        ):
+            related_entity = (
+                left_table,
+                right_table,
+                right_column,
+            )
+
+        elif (
+            right_column == right_primary_key
+            and left_column in left_definition.get("columns", {})
+            and left_column != left_primary_key
+        ):
+            related_entity = (
+                right_table,
+                left_table,
+                left_column,
+            )
+
+        if related_entity is None:
+            continue
+
+        entity_table, related_table, foreign_key = related_entity
+
+        metric_name = (
+            f"count_{entity_table}_in_{related_table}"
+        )
+
+        metrics.setdefault(metric_name, {
+            "aggregation": "count_distinct",
+            "table": related_table,
+            "column": foreign_key,
+            "entity_count_scope": "related",
+            "entity_table": entity_table,
+            "related_table": related_table,
+        })
     return result
 
 
@@ -1318,13 +1374,31 @@ def validate_query_plan(
         "max": r"\b(maximum|highest|largest)\b",
     }
 
+    grouped_dimension_tables = {
+        available_dimensions[name].get("table")
+        for name in requested_groupings
+        if name in available_dimensions
+    }
+
     for metric_name, definition in catalog["metrics"].items():
 
         if not _metric_semantics_are_valid(metric_name, catalog):
             continue
 
+        # Related entity counts must be selected only through
+        # the dedicated relationship-aware matching logic below.
+        if definition.get("entity_count_scope") == "related":
+            continue
+
         aggregation = definition.get("aggregation")
         calculation = definition.get("calculation")
+
+        if (
+            aggregation in {"count", "count_distinct"}
+            and definition.get("table") in grouped_dimension_tables
+            and metric_name == f"count_{definition.get('table')}"
+        ):
+            continue
 
         # Match metrics using their names and calculated source columns.
         metric_terms = set(
@@ -1340,11 +1414,36 @@ def validate_query_plan(
             "per", "of", "the", "for", "with", "by"
         }
 
-        field_mentioned = bool(metric_terms) and all(
-            re.search(
-                rf"\b{re.escape(term)}(?:s|es)?\b",
+        def metric_term_is_mentioned(term):
+            def stem(word):
+                if word.endswith("ies") and len(word) > 4:
+                    return word[:-3] + "y"
+                if word.endswith("ation") and len(word) > 6:
+                    return word[:-5]
+                if word.endswith("ated") and len(word) > 5:
+                    return word[:-4]
+                if word.endswith("ed") and len(word) > 4:
+                    return word[:-2]
+                if word.endswith("ing") and len(word) > 5:
+                    return word[:-3]
+                if word.endswith("s") and not word.endswith("ss"):
+                    return word[:-1]
+                return word
+
+            target_stem = stem(term)
+
+            question_terms = re.findall(
+                r"[a-z0-9]+",
                 question_normalised
             )
+
+            return any(
+                stem(word) == target_stem
+                for word in question_terms
+            )
+
+        field_mentioned = bool(metric_terms) and all(
+            metric_term_is_mentioned(term)
             for term in metric_terms
         )
 
@@ -1414,6 +1513,32 @@ def validate_query_plan(
         if field_mentioned and aggregation_requested:
             requested_metrics.append(metric_name)
 
+    # Prefer a semantically matched conditional metric over an
+    # equivalent unconditioned count of the same entity.
+    # Preserve unconditioned counts for category comparisons.
+    if not (comparison_filter_fields and requested_groupings):
+        conditional_metrics = [
+            name for name in requested_metrics
+            if catalog["metrics"][name].get("condition")
+        ]
+
+        for conditional_name in conditional_metrics:
+            conditional_definition = catalog["metrics"][conditional_name]
+
+            requested_metrics = [
+                name for name in requested_metrics
+                if name == conditional_name
+                or not (
+                    catalog["metrics"][name].get("aggregation")
+                    == conditional_definition.get("aggregation")
+                    and catalog["metrics"][name].get("table")
+                    == conditional_definition.get("table")
+                    and catalog["metrics"][name].get("column")
+                    == conditional_definition.get("column")
+                    and not catalog["metrics"][name].get("condition")
+                )
+            ]
+
     # Infer a record count from a matched date role only when
     # the question has not already identified another metric.
     if not requested_metrics and matched_date_roles and not listing_intent:
@@ -1461,7 +1586,50 @@ def validate_query_plan(
             if selected_count:
                 requested_metrics.append(selected_count)
                 break
+    related_metric_matches = []
 
+    for metric_name, definition in catalog["metrics"].items():
+
+        if definition.get("entity_count_scope") != "related":
+            continue
+
+        related_table = definition.get("related_table", "")
+        entity_table = definition.get("entity_table", "")
+
+        # Do not count an entity that is already the grouping dimension.
+        if entity_table in grouped_dimension_tables:
+            continue
+
+        related_terms = related_table.split("_")
+        entity_terms = entity_table.split("_")
+
+        if not all(
+            metric_term_is_mentioned(term)
+            for term in related_terms
+        ):
+            continue
+
+        if not any(
+            metric_term_is_mentioned(term)
+            for term in entity_terms
+        ):
+            continue
+
+        related_metric_matches.append(
+            (metric_name, len(related_terms))
+        )
+
+    if related_metric_matches:
+        best_specificity = max(
+            specificity
+            for _, specificity in related_metric_matches
+        )
+
+        requested_metrics = [
+            metric_name
+            for metric_name, specificity in related_metric_matches
+            if specificity == best_specificity
+    ]
     # For "which entities have multiple related records" questions, the
     # grouped entity's own row count is not the requested measure. Prefer the
     # catalog count metric for the related records instead.

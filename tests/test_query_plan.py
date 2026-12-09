@@ -947,6 +947,64 @@ class TestQueryPlanValidation(unittest.TestCase):
         self.assertEqual(result["metrics"], ["count_departments"])
         self.assertEqual(result["dimensions"], [])
 
+    def test_related_entity_count_capability_uses_foreign_key(self):
+        from catalog.catalog_loader import load_catalog
+        from sql.query_plan import _with_entity_count_capabilities
+
+        catalog = load_catalog("catalog/hr_analytics.json")
+        result = _with_entity_count_capabilities(catalog)
+
+        related_metric = result["metrics"].get(
+            "count_employees_in_performance_reviews"
+        )
+
+        self.assertIsNotNone(related_metric)
+        self.assertEqual(
+            related_metric["aggregation"],
+            "count_distinct",
+        )
+        self.assertEqual(
+            related_metric["table"],
+            "performance_reviews",
+        )
+        self.assertEqual(
+            related_metric["column"],
+            "employee_id",
+        )
+
+    def test_related_entity_count_is_selected_for_reviewed_employees(self):
+        from catalog.catalog_loader import load_catalog
+
+        catalog = load_catalog("catalog/hr_analytics.json")
+
+        result = validate_query_plan(
+            "How many distinct employees received at least one performance review in each department?",
+            {
+                "query_type": "aggregation",
+                "metrics": ["employee_count", "termination_count"],
+                "filters": [],
+                "dimensions": ["department", "employee_id"],
+                "periods": [
+                    {
+                        "label": "year",
+                        "start_date": "2020-01-01",
+                        "end_date": "2020-12-31",
+                    }
+                ],
+                "order_by": [
+                    {"field": "department", "direction": "ASC"}
+                ],
+                "limit": None,
+            },
+            catalog=catalog,
+        )
+
+        self.assertEqual(
+            result["metrics"],
+            ["count_employees_in_performance_reviews"],
+        )
+        self.assertIn("department", result["dimensions"])
+
     def test_hr_multi_table_listing_keeps_each_requested_field(self):
         from catalog.catalog_loader import load_catalog
         catalog = load_catalog("catalog/hr_analytics.json")
