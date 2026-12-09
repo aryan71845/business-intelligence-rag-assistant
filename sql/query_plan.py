@@ -1507,6 +1507,48 @@ def validate_query_plan(
         and _metric_semantics_are_valid(metric, catalog)
     ]
 
+    # For a general grouped breakdown, prefer an unconditioned count
+    # when the LLM suggests a conditional count with an equivalent
+    # table, column, and aggregation.
+    if not requested_metrics and requested_groupings:
+        fallback_metrics = []
+
+        for metric in valid_llm_metrics:
+            definition = catalog["metrics"][metric]
+            aggregation = definition.get("aggregation")
+
+            if (
+                aggregation in {"count", "count_distinct"}
+                and definition.get("condition")
+            ):
+                equivalent_metric = next(
+                    (
+                        candidate_name
+                        for candidate_name, candidate_definition
+                        in catalog["metrics"].items()
+                        if candidate_name != metric
+                        and candidate_definition.get("aggregation")
+                        == aggregation
+                        and candidate_definition.get("table")
+                        == definition.get("table")
+                        and candidate_definition.get("column")
+                        == definition.get("column")
+                        and not candidate_definition.get("condition")
+                        and _metric_semantics_are_valid(
+                            candidate_name, catalog
+                        )
+                    ),
+                    None,
+                )
+
+                if equivalent_metric:
+                    metric = equivalent_metric
+
+            if metric not in fallback_metrics:
+                fallback_metrics.append(metric)
+
+        valid_llm_metrics = fallback_metrics
+
     plan["distinct_dimensions"] = sorted(
         requested_distinct_dimensions
     )

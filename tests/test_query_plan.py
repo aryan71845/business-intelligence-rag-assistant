@@ -1314,7 +1314,27 @@ class TestGroupedNumericMetricPlanning(unittest.TestCase):
         self.assertEqual(result["having"], [{
             "metric": "average_salary", "operator": "gt", "value": 100000.0,
         }])
+    def test_hr_general_status_breakdown_ignores_conditional_count_fallback(self):
+        from catalog.catalog_loader import load_catalog
 
+        hr = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "Can you break down our workforce by employment status?",
+            {
+                "query_type": "aggregation",
+                "metrics": ["termination_count"],
+                "filters": [],
+                "dimensions": ["employment_status"],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=hr,
+        )
+
+        self.assertEqual(result["metrics"], ["employee_count"])
+        self.assertEqual(result["dimensions"], ["employment_status"])
+        self.assertEqual(result["filters"], [])
     def test_hr_status_comparison_uses_unconditioned_employee_count(self):
         from catalog.catalog_loader import load_catalog
         from sql.plan_compiler import compile_query_plan
