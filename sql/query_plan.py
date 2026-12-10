@@ -768,9 +768,15 @@ def validate_query_plan(
             rf"(?:the\s+)?{plural_dimension}\b"
         )
 
+        frequency_grouping_pattern = (
+            rf"\b(?:most\s+)?(?:common|frequent)\s+"
+            rf"{plural_dimension}\b"
+        )
+
         if (
             re.search(grouping_pattern, question_normalised)
             or re.search(ranking_grouping_pattern, question_normalised)
+            or re.search(frequency_grouping_pattern, question_normalised)
         ):
             requested_groupings.add(dimension)
     # Grouping by an entity, such as "for each branch" or
@@ -1119,8 +1125,20 @@ def validate_query_plan(
         )
     )
 
+    # Frequency-ranking questions request grouped counts,
+    # not individual record listings.
+    frequency_ranking_intent = bool(re.search(
+        r"\b(?:most\s+(?:common|frequent)|"
+        r"(?:most\s+)?(?:common|frequent)\s+"
+        r"(?:values?|categories|items|entities))\b",
+        question_normalised,
+    ))
+
     # Detect queries requesting individual records rather than summaries.
-    listing_intent = not count_intent and (
+    listing_intent = (
+        not count_intent
+        and not frequency_ranking_intent
+        and (
         plan.get("query_type") == "listing"
         or bool(
             re.search(
@@ -1128,6 +1146,7 @@ def validate_query_plan(
                 question_normalised,
             )
         )
+    )
     )
     # Detect explicit requests to count distinct values of a dimension.
     requested_distinct_dimensions = set()
@@ -1513,6 +1532,87 @@ def validate_query_plan(
         if field_mentioned and aggregation_requested:
             requested_metrics.append(metric_name)
 
+    # Ranked grouped averages include an entity count as supporting context.
+    # Resolve the count from the catalog using the selected average metric's table.
+    ranked_average_intent = bool(re.search(
+        r"\b(?:highest|lowest|top|bottom|rank(?:ed|ing)?)\b",
+        question_normalised,
+    ))
+
+    if (
+        ranked_average_intent
+        and requested_groupings
+        and len(requested_metrics) == 1
+        and catalog["metrics"][requested_metrics[0]].get("aggregation") == "avg"
+    ):
+        average_table = catalog["metrics"][requested_metrics[0]].get("table")
+        table_definition = catalog.get("tables", {}).get(
+            average_table, {}
+        )
+        primary_key = table_definition.get("primary_key")
+
+        count_candidates = [
+            (name, definition)
+            for name, definition in catalog["metrics"].items()
+            if definition.get("table") == average_table
+            and definition.get("aggregation") in {
+                "count", "count_distinct"
+            }
+            and not definition.get("condition")
+            and _metric_semantics_are_valid(name, catalog)
+        ]
+
+        supporting_count = next(
+            (
+                name
+                for name, definition in count_candidates
+                if definition.get("column") == primary_key
+            ),
+            None,
+        )
+
+        if supporting_count:
+            requested_metrics.append(supporting_count)
+
+    # Frequency rankings need a count metric for the table
+    # containing the requested grouping dimension.
+    if (
+        frequency_ranking_intent
+        and not requested_metrics
+        and len(grouped_dimension_tables) == 1
+    ):
+        grouped_table = next(iter(grouped_dimension_tables))
+        table_definition = catalog.get("tables", {}).get(
+            grouped_table, {}
+        )
+        primary_key = table_definition.get("primary_key")
+
+        count_candidates = [
+            (name, definition)
+            for name, definition in catalog["metrics"].items()
+            if definition.get("table") == grouped_table
+            and definition.get("aggregation") in {
+                "count", "count_distinct"
+            }
+            and not definition.get("condition")
+            and _metric_semantics_are_valid(name, catalog)
+        ]
+
+        selected_count = next(
+            (
+                name
+                for name, definition in count_candidates
+                if definition.get("column") == primary_key
+            ),
+            None,
+        )
+
+        if selected_count is None and count_candidates:
+            selected_count = count_candidates[0][0]
+
+        if selected_count:
+            requested_metrics.append(selected_count)
+
     # Prefer a semantically matched conditional metric over an
     # equivalent unconditioned count of the same entity.
     # Preserve unconditioned counts for category comparisons.
@@ -1633,7 +1733,15 @@ def validate_query_plan(
     # For "which entities have multiple related records" questions, the
     # grouped entity's own row count is not the requested measure. Prefer the
     # catalog count metric for the related records instead.
-    if len(requested_metrics) > 1 and requested_groupings:
+    if (
+        len(requested_metrics) > 1
+        and requested_groupings
+        and all(
+            catalog["metrics"][name].get("aggregation")
+            in {"count", "count_distinct"}
+            for name in requested_metrics
+        )
+    ):
         grouped_primary_keys = {
             (definition.get("table"), definition.get("column"))
             for name, definition in available_dimensions.items()
@@ -1895,9 +2003,9 @@ def validate_query_plan(
     # Remove sorting unless the user explicitly requests it.
     sorting_requested = bool(re.search(
         r"\b(sort|order|rank|ranking|top|bottom|highest|lowest|"
-        r"descending|ascending|alphabetically)\b",
+        r"descending|ascending|alphabetically|most)\b",
         question_normalised,
-    ))
+    )) or frequency_ranking_intent
 
     if not sorting_requested:
         plan["order_by"] = []
@@ -1942,6 +2050,54 @@ def validate_query_plan(
 
     if highest_dimension_requested:
         plan["limit"] = 1
+
+
+    # Extract explicit limits from frequency-ranking questions.
+    if frequency_ranking_intent:
+        number_words = {
+            "one": 1,
+            "two": 2,
+            "three": 3,
+            "four": 4,
+            "five": 5,
+            "six": 6,
+            "seven": 7,
+            "eight": 8,
+            "nine": 9,
+            "ten": 10,
+            "eleven": 11,
+            "twelve": 12,
+            "thirteen": 13,
+            "fourteen": 14,
+            "fifteen": 15,
+            "sixteen": 16,
+            "seventeen": 17,
+            "eighteen": 18,
+            "nineteen": 19,
+            "twenty": 20,
+        }
+
+        number_pattern = (
+            r"(?:\d+|" + "|".join(number_words) + r")"
+        )
+
+        limit_match = re.search(
+            rf"\b(?:top|bottom)\s+({number_pattern})\b"
+            rf"|\b({number_pattern})\s+most\s+"
+            r"(?:common|frequent)\b",
+            question_normalised,
+        )
+
+        if limit_match:
+            raw_limit = next(
+                group for group in limit_match.groups()
+                if group is not None
+            )
+            plan["limit"] = (
+                int(raw_limit)
+                if raw_limit.isdigit()
+                else number_words[raw_limit]
+            )
 
     # Keep date periods only when the question specifies
     # an actual time constraint, not merely a time grouping.

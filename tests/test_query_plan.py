@@ -1469,6 +1469,75 @@ class TestGroupedNumericMetricPlanning(unittest.TestCase):
         self.assertIn("GROUP BY e.manager_id", sql)
         self.assertNotRegex(sql, r"\bLIMIT\s+1\s*$")
 
+    def test_most_common_values_creates_frequency_ranking(self):
+        from catalog.catalog_loader import load_catalog
+        from sql.plan_compiler import compile_query_plan
+
+        hr = load_catalog("catalog/hr_analytics.json")
+
+        result = validate_query_plan(
+            "What are our ten most common job titles?",
+            {
+                "query_type": "listing",
+                "metrics": [],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=hr,
+        )
+
+        self.assertEqual(result["query_type"], "aggregation")
+        self.assertEqual(result["metrics"], ["employee_count"])
+        self.assertEqual(result["dimensions"], ["job_title"])
+        self.assertEqual(
+            result["order_by"],
+            [{"field": "employee_count", "direction": "DESC"}],
+        )
+        self.assertEqual(result["limit"], 10)
+
+        sql, _ = compile_query_plan(result, catalog=hr)
+
+        self.assertIn("GROUP BY", sql)
+        self.assertIn("ORDER BY", sql)
+        self.assertIn("LIMIT 10", sql)
+
+    def test_highest_grouped_average_includes_supporting_entity_count(self):
+        from catalog.catalog_loader import load_catalog
+        from sql.plan_compiler import compile_query_plan
+
+        hr = load_catalog("catalog/hr_analytics.json")
+        result = validate_query_plan(
+            "Which departments have the highest average salaries?",
+            {
+                "query_type": "aggregation",
+                "metrics": [],
+                "filters": [],
+                "dimensions": [],
+                "periods": [],
+                "order_by": [],
+                "limit": None,
+            },
+            catalog=hr,
+        )
+
+        self.assertEqual(
+            result["metrics"],
+            ["average_salary", "employee_count"],
+        )
+        self.assertEqual(result["dimensions"], ["department"])
+        self.assertEqual(result["order_by"], [{
+            "field": "average_salary",
+            "direction": "DESC",
+        }])
+
+        sql, _ = compile_query_plan(result, catalog=hr)
+        self.assertIn("AVG(e.salary)", sql)
+        self.assertIn("COUNT(DISTINCT e.employee_id)", sql)
+        self.assertIn("GROUP BY d.department_name", sql)
+
     def test_highest_inclusive_department_metric_ranks_one_department(self):
         from catalog.catalog_loader import load_catalog
         from sql.plan_compiler import compile_query_plan
